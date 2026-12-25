@@ -2,12 +2,17 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
+import demoPaper from '../docs/examples/demo-paper.json'
 import { cloneDemoBank } from './test/demoFixture'
 import { BANK_DB_NAME, listStoredBanks } from './storage/bankRepository'
 import {
   listLearningRecords,
   listPracticeSessions,
 } from './storage/practiceRepository'
+import {
+  listPaperBlueprints,
+  listPaperExams,
+} from './storage/paperRepository'
 
 function deleteBankDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -654,5 +659,215 @@ describe('App practice modes and wrong book', () => {
     await user.click(await screen.findByRole('button', { name: '错题本' }))
     await screen.findByRole('heading', { name: '这个科目还没有错题' })
     expect(await listLearningRecords()).toHaveLength(2)
+  })
+})
+
+describe('App paper center and exam flow', () => {
+  beforeEach(async () => {
+    await deleteBankDatabase()
+  })
+
+  it('imports a blueprint, runs an exam, scores objective answers, self-assesses short answers and persists results', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    await user.click(screen.getByRole('button', { name: '组卷' }))
+    await screen.findByRole('heading', { level: 1, name: '组卷' })
+    await screen.findByRole('heading', { level: 2, name: '按条件随机组卷' })
+    await screen.findByText(/还没有保存的蓝图/)
+
+    const textarea = screen.getByLabelText('粘贴蓝图 JSON') as HTMLTextAreaElement
+    const invalid = structuredClone(demoPaper)
+    invalid.sections[0]!.filters.chapterIds = ['missing-chapter']
+    await user.click(textarea)
+    await user.paste(JSON.stringify(invalid))
+    await user.click(screen.getByRole('button', { name: '校验并保存粘贴的蓝图' }))
+    await screen.findByText(/蓝图校验未通过/)
+    expect(screen.getAllByText(/missing-chapter/).length).toBeGreaterThan(0)
+    expect(await listPaperBlueprints()).toHaveLength(0)
+
+    await user.clear(textarea)
+    await user.click(textarea)
+    await user.paste(JSON.stringify(demoPaper))
+    await user.click(screen.getByRole('button', { name: '校验并保存粘贴的蓝图' }))
+    await screen.findByText(/蓝图「软件测试基础·示例小测」已保存/)
+    const blueprintList = await screen.findByRole('list', {
+      name: '已保存的蓝图列表',
+    })
+    const blueprintCard = within(blueprintList)
+      .getByRole('heading', { level: 3, name: '软件测试基础·示例小测' })
+      .closest('li')!
+    const blueprintText = normalizedText(blueprintCard)
+    expect(blueprintText).toContain('4 个大题')
+    expect(blueprintText).toContain('12 分')
+    expect(blueprintText).toContain('一、单项选择题')
+    expect(blueprintText).not.toContain('正确答案')
+    expect(blueprintText).not.toContain('验证关注')
+
+    await user.click(
+      within(blueprintCard).getByRole('button', { name: '生成试卷' }),
+    )
+    await screen.findByRole('heading', {
+      level: 1,
+      name: '软件测试基础·示例小测',
+    })
+    expect(screen.getByText(/考试模式 · 交卷前不显示答案/)).toBeTruthy()
+    expect(screen.queryByText(/回答错误。正确答案/)).toBeNull()
+    expect(screen.queryByText('正确答案')).toBeNull()
+
+    // Single choice (wrong), multiple choice (wrong), true/false (correct).
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    await user.click(screen.getByRole('radio', { name: /是否构建了用户真正需要的产品/ }))
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+
+    await screen.findByRole('heading', { level: 2, name: /下列哪些属于黑盒测试技术/ })
+    await user.click(screen.getByRole('checkbox', { name: /等价类划分/ }))
+    await user.click(screen.getByRole('checkbox', { name: /边界值分析/ }))
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+    await user.click(screen.getByRole('radio', { name: '错误' }))
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+
+    await screen.findByRole('heading', { level: 2, name: /简述等价类划分的基本思路/ })
+    await user.type(
+      screen.getByLabelText('你的答案（交卷前可修改）'),
+      '先划分有效等价类和无效等价类，再设计用例覆盖。',
+    )
+    expect(screen.queryByRole('heading', { name: '对照参考答案' })).toBeNull()
+    expect(screen.queryByText('正确答案')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '交卷' }))
+    const confirm = await screen.findByRole('region', { name: '确认交卷' })
+    expect(normalizedText(confirm)).toContain('所有题目均已作答')
+    await user.click(
+      within(confirm).getByRole('button', { name: '确认交卷并查看结果' }),
+    )
+    await screen.findByRole('region', { name: '考试成绩' })
+    const scorePanel = screen.getByRole('region', { name: '考试成绩' })
+    expect(statValue(scorePanel, '客观题答对')).toBe('1')
+    expect(statValue(scorePanel, '客观题答错')).toBe('2')
+    expect(statValue(scorePanel, '未作答')).toBe('0')
+    expect(statValue(scorePanel, '简答自评 · 会')).toBe('0')
+    expect(statValue(scorePanel, '简答自评 · 模糊')).toBe('0')
+    expect(statValue(scorePanel, '简答自评 · 不会')).toBe('0')
+    expect(statValue(scorePanel, '简答待自评')).toBe('1')
+    let scoreLine = screen.getByText('当前得分').closest('p')!
+    expect(normalizedText(scoreLine)).toContain('2 / 12 分')
+
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    await screen.findByText(/回答错误。正确答案：A/)
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+    await screen.findByRole('heading', { level: 2, name: /下列哪些属于黑盒测试技术/ })
+    await screen.findByText(/回答错误。正确答案：A、B、D/)
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+    await screen.findByText('回答正确', { exact: true })
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+    await screen.findByRole('heading', { level: 2, name: /简述等价类划分的基本思路/ })
+    await screen.findByRole('heading', { name: '对照参考答案' })
+    await screen.findByText(/把输入域划分为若干个互不相交的等价类/)
+    await user.click(screen.getByRole('button', { name: '模糊' }))
+    await screen.findByText(/已自评：模糊/)
+    expect(statValue(scorePanel, '简答待自评')).toBe('0')
+    expect(statValue(scorePanel, '简答自评 · 模糊')).toBe('1')
+    scoreLine = screen.getByText('最终得分').closest('p')!
+    expect(normalizedText(scoreLine)).toContain('2 / 12 分')
+
+    const storedExam = (await listPaperExams())[0]
+    expect(storedExam?.submittedAt).toBeTruthy()
+    expect(storedExam?.answers['demo-ch02-002']?.selfAssessment).toBe('fuzzy')
+    expect(await listPaperBlueprints()).toHaveLength(1)
+    const records = await listLearningRecords()
+    expect(records).toHaveLength(4)
+    expect(
+      records
+        .filter((record) => record.inWrongBook)
+        .map((record) => record.questionId)
+        .sort(),
+    ).toEqual(['demo-ch01-001', 'demo-ch02-001', 'demo-ch02-002'])
+
+    await user.click(screen.getByRole('button', { name: /返回组卷中心/ }))
+    await screen.findByRole('heading', { level: 1, name: '组卷' })
+    await screen.findByText(/已交卷 · 得分 2 \/ 12 分/)
+
+    view.unmount()
+    render(<App />)
+    await screen.findByRole('region', { name: '本地题库' })
+    await user.click(await screen.findByRole('button', { name: '组卷' }))
+    const currentExams = await screen.findByRole('list', { name: '当前试卷列表' })
+    await user.click(
+      within(currentExams).getByRole('button', { name: '查看结果' }),
+    )
+    await screen.findByRole('region', { name: '考试成绩' })
+    expect(
+      normalizedText(screen.getByText('最终得分').closest('p')!),
+    ).toContain('2 / 12 分')
+  })
+
+  it('rejects a random draw shortage without partial records, then generates and confirms replacement', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    await user.click(screen.getByRole('button', { name: '组卷' }))
+    await screen.findByRole('heading', { level: 2, name: '按条件随机组卷' })
+
+    const titleInput = screen.getByLabelText('试卷标题')
+    const countInput = screen.getByLabelText('题目数量')
+    await user.clear(titleInput)
+    await user.type(titleInput, '缺口卷')
+    await user.clear(countInput)
+    await user.type(countInput, '2')
+    await user.click(screen.getByRole('button', { name: '生成随机试卷' }))
+    await screen.findByRole('heading', { level: 2, name: '整份试卷未生成' })
+    expect(screen.getByText(/还缺 1 道/)).toBeTruthy()
+    expect(await listPaperBlueprints()).toHaveLength(0)
+    expect(await listPaperExams()).toHaveLength(0)
+
+    await user.clear(countInput)
+    await user.type(countInput, '1')
+    await user.clear(titleInput)
+    await user.type(titleInput, '随机卷')
+    await user.click(screen.getByRole('button', { name: '生成随机试卷' }))
+    await screen.findByRole('heading', { level: 1, name: '随机卷' })
+    const firstExam = (await listPaperExams())[0]!
+    expect(firstExam.title).toBe('随机卷')
+    expect(firstExam.submittedAt).toBeUndefined()
+    const savedBlueprints = await listPaperBlueprints()
+    expect(savedBlueprints).toHaveLength(1)
+    expect(savedBlueprints[0]?.origin).toBe('quick')
+    expect(savedBlueprints[0]?.blueprint.title).toBe('随机卷')
+
+    await user.click(screen.getByRole('button', { name: /保存并退出考试/ }))
+    await screen.findByRole('heading', { level: 1, name: '组卷' })
+    await screen.findByText(/进行中 · 已答 0 \/ 1 题/)
+    const blueprintList = await screen.findByRole('list', {
+      name: '已保存的蓝图列表',
+    })
+    const card = within(blueprintList)
+      .getByRole('heading', { level: 3, name: '随机卷' })
+      .closest('li')!
+    await user.click(within(card).getByRole('button', { name: '生成试卷' }))
+    const confirm = await screen.findByRole('region', { name: '确认替换当前试卷' })
+    expect(normalizedText(confirm)).toContain('随机卷')
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('region', { name: '确认替换当前试卷' })).toBeNull()
+
+    await user.click(within(card).getByRole('button', { name: '生成试卷' }))
+    const confirmAgain = await screen.findByRole('region', {
+      name: '确认替换当前试卷',
+    })
+    await user.click(
+      within(confirmAgain).getByRole('button', { name: '确认生成并替换' }),
+    )
+    await screen.findByRole('heading', { level: 1, name: '随机卷' })
+    const examsAfter = await listPaperExams()
+    expect(examsAfter).toHaveLength(1)
+    expect(examsAfter[0]?.examId).not.toBe(firstExam.examId)
+    expect(await listPaperBlueprints()).toHaveLength(1)
   })
 })

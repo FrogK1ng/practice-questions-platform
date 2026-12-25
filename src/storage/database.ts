@@ -1,9 +1,11 @@
 export const APP_DB_NAME = 'practice-questions-platform'
-export const APP_DB_VERSION = 2
+export const APP_DB_VERSION = 3
 
 export const BANK_STORE_NAME = 'banks'
 export const PRACTICE_SESSION_STORE_NAME = 'practiceSessions'
 export const LEARNING_RECORD_STORE_NAME = 'learningRecords'
+export const PAPER_BLUEPRINT_STORE_NAME = 'paperBlueprints'
+export const PAPER_EXAM_STORE_NAME = 'paperExams'
 
 export function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -39,6 +41,18 @@ function upgradeDatabase(database: IDBDatabase): void {
       keyPath: ['subjectId', 'questionId'],
     })
     store.createIndex('subjectId', 'subjectId', { unique: false })
+  }
+
+  if (!database.objectStoreNames.contains(PAPER_BLUEPRINT_STORE_NAME)) {
+    database.createObjectStore(PAPER_BLUEPRINT_STORE_NAME, {
+      keyPath: 'localId',
+    })
+  }
+
+  if (!database.objectStoreNames.contains(PAPER_EXAM_STORE_NAME)) {
+    database.createObjectStore(PAPER_EXAM_STORE_NAME, {
+      keyPath: 'subjectId',
+    })
   }
 }
 

@@ -149,6 +149,25 @@ function buildNextLearningRecord(
   return record
 }
 
+/**
+ * Pure, migration-aware learning-record update used by transaction helpers in
+ * this module and by paper exam submission. `previous` is the raw IndexedDB
+ * value (possibly a legacy version-1 record) or undefined.
+ */
+export function applyLearningOutcome(
+  previous: unknown,
+  input: {
+    subjectId: string
+    questionId: string
+    outcome: LearningOutcome
+    answeredAt: string
+  },
+): LearningRecord {
+  const normalized =
+    previous === undefined ? undefined : upgradeLearningRecord(previous)
+  return buildNextLearningRecord(normalized, input)
+}
+
 export async function listPracticeSessions(): Promise<PracticeSession[]> {
   const database = await openAppDatabase()
   try {

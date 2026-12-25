@@ -7,6 +7,7 @@ import {
 } from 'react'
 import { BankSummaryCard } from './components/BankSummaryCard'
 import { IssueList } from './components/IssueList'
+import { PaperCenterScreen } from './components/PaperCenterScreen'
 import { PracticeRunner } from './components/PracticeRunner'
 import { PracticeSetup } from './components/PracticeSetup'
 import { UpdatePreview } from './components/UpdatePreview'
@@ -59,6 +60,7 @@ interface PendingUpdate {
 type View =
   | { name: 'home' }
   | { name: 'wrongbook' }
+  | { name: 'papers' }
   | { name: 'setup'; subjectId: string }
   | { name: 'practice'; subjectId: string }
 
@@ -352,6 +354,12 @@ export default function App() {
     scrollToTop()
   }
 
+  function handleOpenPapers() {
+    resetImportTransientState()
+    setView({ name: 'papers' })
+    scrollToTop()
+  }
+
   function handleGoHome() {
     setView({ name: 'home' })
     scrollToTop()
@@ -419,6 +427,8 @@ export default function App() {
   const currentScreen =
     view.name === 'wrongbook'
       ? 'wrongbook'
+      : view.name === 'papers'
+        ? 'papers'
       : view.name === 'setup' && activeRecord !== undefined
         ? 'setup'
         : view.name === 'practice' &&
@@ -448,6 +458,8 @@ export default function App() {
               ? 'v0.1 · 导入与练习'
               : currentScreen === 'wrongbook'
                 ? '错题本 · 本地记录'
+                : currentScreen === 'papers'
+                  ? '组卷 · 考试模式'
                 : currentScreen === 'setup'
                   ? '练习 · 选择范围'
                   : '练习 · 本地进度'}
@@ -462,6 +474,8 @@ export default function App() {
           onBack={handleGoHome}
           onStartPractice={handleStartPractice}
         />
+      ) : currentScreen === 'papers' ? (
+        <PaperCenterScreen banks={banks} onBack={handleGoHome} />
       ) : currentScreen === 'setup' && activeRecord !== undefined ? (
         <PracticeSetup
           key={activeRecord.subjectId}
@@ -497,19 +511,19 @@ export default function App() {
               <em>从自己的题开始。</em>
             </h1>
             <p className="hero__lede">
-              按自己的题库复习，不从别人的题单开始。导入规范化题库 JSON，再用顺序、倒序、乱序或自定义顺序练习；错题自动归集，再按题型、章节和知识点回炉。无需账号，也没有后端。
+              按自己的题库复习，不从别人的题单开始。导入规范化题库 JSON，用四种模式练习、回炉错题，再按条件或试卷蓝图组一份模拟卷。无需账号，也没有后端。
             </p>
           </div>
 
           <aside className="hero-note" aria-label="当前切片范围">
-            <p className="hero-note__label">SLICE 03 · 四种练习与错题本</p>
+            <p className="hero-note__label">SLICE 04 · 组卷与考试</p>
             <ul className="hero-note__list">
-              <li>顺序 / 倒序 / 乱序 / 自定义选题</li>
-              <li>按范围筛错题，集中回炉</li>
-              <li>标记已掌握 / 移出 · 本地保存</li>
+              <li>按条件随机组卷</li>
+              <li>导入并保存试卷蓝图</li>
+              <li>考试模式 · 交卷后判分与逐题复盘</li>
             </ul>
             <p className="hero-note__next">
-              试卷蓝图、随机组卷与应用内 AI 会在后续切片加入。
+              作答统计、进度导出、应用内 AI 等会在后续切片加入。
             </p>
           </aside>
         </section>
@@ -680,13 +694,22 @@ export default function App() {
                     : `${banks.length} 个科目 · 仅保存在此浏览器`}
                 </p>
                 {!isLoading && banks.length > 0 ? (
-                  <button
-                    type="button"
-                    className="small-button"
-                    onClick={handleOpenWrongBook}
-                  >
-                    错题本
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="small-button"
+                      onClick={handleOpenWrongBook}
+                    >
+                      错题本
+                    </button>
+                    <button
+                      type="button"
+                      className="small-button"
+                      onClick={handleOpenPapers}
+                    >
+                      组卷
+                    </button>
+                  </>
                 ) : null}
               </div>
             </div>
@@ -771,7 +794,7 @@ export default function App() {
             )}
 
             <p className="library-note">
-              题库、练习进度和错题记录只保存在当前浏览器，不会上传。清除站点数据会丢失它们；原始文件请自行保留。
+              题库、练习进度、错题记录、试卷蓝图与试卷只保存在当前浏览器，不会上传。清除站点数据会丢失它们；原始文件请自行保留。
             </p>
           </section>
         </div>

@@ -227,6 +227,8 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 4. 全部节都成功后才形成试卷实例，保存蓝图快照、实际抽中的题目 id 列表和所用 `seed`；中途失败不留下半份试卷。
 5. 开始作答前只显示标题、分节结构和总分，不显示答案。考试模式交卷后才显示正确答案与解析；简答题交卷后显示参考答案并让用户自评。
 
+> 2026-12-25 实现说明：每一节都从候选中按 `seed` 驱动随机无放回抽取，再按该节 `order` 排列；`timeLimitMinutes` 当前只保存和显示为建议时长，到点强制交卷尚未实现（见 [DECISIONS.md 第四片实施记录](DECISIONS.md#第四片实施记录2026-12-25)）。
+
 > 注意：按节顺序贪心抽取。若两个节的候选范围重叠，先抽的节可能用掉后一节急需的题；出现不足时按“整卷失败 + 报告缺口”处理，用户可调整顺序或范围。这是 v1 的确定行为，不做隐式重抽或跨节交换。
 
 ### 3.5 AI 组卷契约
@@ -243,9 +245,10 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 - 题库包导入后的副本与导入元数据；
 - 每道题的作答记录、最近结果、是否仍在错题本、简答题自评、手动已掌握 / 移出状态；
 - 当前练习会话、练习模式与断点；
-- 以后切片会加入的试卷蓝图、已生成的试卷实例、答题历史归档等目前尚未实现。
+- 已保存的试卷蓝图、当前试卷实例（含抽题结果、答案、交卷与简答题自评）；
+- 多次考试历史、答题历史归档等目前尚未实现。
 
-当前实现使用 IndexedDB 数据库 `practice-questions-platform`（**数据库版本 2**；v1→v2 只新增 store，已有 `banks` 数据保留）。`banks` 记录仍为 `storageVersion: 1`；`practiceSessions` 与 `learningRecords` 为 `storageVersion: 2`。读取旧版本 1 的会话 / 学习记录时会自动迁移并写回：v1 会话补 `mode: 'sequential'`，v1 学习记录补上新字段。
+当前实现使用 IndexedDB 数据库 `practice-questions-platform`（**数据库版本 3**；v1→v2、v2→v3 的升级保留已有 store 与数据，v3 新增 `paperBlueprints`、`paperExams`）。`banks` 记录仍为 `storageVersion: 1`；`practiceSessions` 与 `learningRecords` 为 `storageVersion: 2`；蓝图与试卷记录为 `storageVersion: 1`。读取旧版本 1 的会话 / 学习记录时会自动迁移并写回：v1 会话补 `mode: 'sequential'`，v1 学习记录补上新字段。
 
 ### 4.1 `banks`
 
@@ -272,8 +275,25 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 
 - 启动时若题库已更新（按 `subject.id` 重新导入）：`practiceSessions.questionIds` 中不再存在的题目及其 `answers` 会被移除，`currentIndex` 调整到仍然有效的题目；没有剩余题目的会话被删除。
 - 仍存在题目的已答记录与自评保留；`learningRecords` 不会被重新导入清空（被删除题目的记录也保留，便于以后恢复或清理）。
+- 当前试卷不自动改写：若题库更新导致 `paperExams` 引用的题目不存在，组卷中心会把它标记为无法继续，要求重新生成一份试卷（生成同科新卷会替换旧试卷）。
 - 这些运行时数据只在当前浏览器。尚未提供备份导出 / 导入；以后提供时必须重新校验并定义版本迁移策略，不得把学习数据上传或静默提交到仓库。
 - 题目答案在前端可见是即时判分的必然结果；这是个人练习工具，不是安全考试系统。
+
+### 4.5 `paperBlueprints`
+
+- `keyPath: 'localId'`；可保存多份蓝图。
+- 字段：`storageVersion: 1`、`localId`、`origin`（`quick` / `import`）、`blueprint`（通过第 3 节校验的蓝图快照）、`savedAt`。
+- `blueprint` 只包含抽题规则和元数据，不另存题目正文、答案或 `totalPoints`。删除蓝图只删除该本地记录，不影响已经生成的试卷。
+
+### 4.6 `paperExams`
+
+- `keyPath: 'subjectId'`；每个科目保留最近一份当前试卷（进行中或已交卷），新试卷替换同科旧试卷。没有多份考试历史。
+- 字段：`storageVersion: 1`、`examId`、`subjectId`、`bankId`、`title`、`blueprint`（生成时的蓝图快照）、`seed`（实际使用的随机种子）、`sections`、`totalPoints`、`timeLimitMinutes?`、`createdAt`、`startedAt`、`updatedAt`、`submittedAt?`、`currentIndex`、`answers`。
+- `sections[]`：`{ id, name, type, questionIds, pointsPerQuestion, order }`。`questionIds` 是这份试卷的实际抽题结果与节内顺序，同一道题不会跨节出现；`totalPoints` 由程序按各节题量与每题分值计算。
+- `answers` 以 `questionId` 为键：`{ response, savedAt, selfAssessment?, assessedAt? }`。`response` 形状与练习会话相同，但交卷前不存 `outcome`；`selfAssessment` 只用于交卷后的简答题自评（`known` / `fuzzy` / `unknown`）。
+- 交卷时在同一个 IndexedDB 事务中写入 `submittedAt`、锁定答案并回写已作答客观题的 `learningRecords`；随后简答题自评也通过同一事务更新试卷与学习记录。没有作答的题按 0 分计，不写入错题记录。
+- 成绩由程序实时计算：客观题完全正确得该题满分，否则 0 分；简答题由用户对照参考答案自评，“会”得该题满分，“模糊 / 不会”得 0 分。只要仍有已作答简答题未自评，界面只显示“当前得分”并给出待自评数量；全部自评后才显示“最终得分”。未作答简答题不参与自评。
+- `timeLimitMinutes` 在本版只作为“建议时长”显示，**不强制倒计时或自动交卷**（留待后续版本）。蓝图省略 `seed` 时会在生成时产生新种子并记录在 `seed`；同一份试卷刷新续答不会重新抽题。
 
 ## 5. 版本与兼容
 

@@ -4,12 +4,13 @@
 
 ## 1. 当前阶段（2026-12-25）
 
-- 第一版实施中。已完成的三个垂直切片：
+- 第一版实施中。已完成的四个垂直切片：
   1. Vite + React + TypeScript 工程、题库 JSON 导入、整文件校验、IndexedDB 本地保存、导入结果与同科目更新确认。
   2. 按题型 / 章节 / 知识点选择范围（OR within / AND across、实时命中题量）、顺序练习、客观题判分（多选集合完全一致）、简答参考答案与自评、就地反馈、断点续练、本轮小结、只重做错题与本地错题记录。
   3. 倒序 / 乱序 / 自定义顺序练习，以及错题本页面（按科目、题型、章节、知识点筛选、重做单题、只刷当前错题、标记已掌握、移出错题本与本地持久化）。
+  4. 按条件快速随机组卷、v1 试卷蓝图严格校验与本地保存、抽题 / 缺题报告、考试模式作答与刷新续答、交卷判分、简答自评、成绩与逐题复盘、考试结果回写错题记录。
 - 真实资料已按 D-008 在 `private/` 内离线归一化为 v1 JSON，并通过导入器和生产构建浏览器导入验证；脚本、报告和规范化 JSON 都只在 `private/` 中。详情见 README 与 D-008。
-- 尚未实现：作答统计页、删除科目、进度备份导出、试卷蓝图与组卷、应用内 AI、富文本 Markdown 渲染、错题归档 / 手动恢复；这些留待后续垂直切片。
+- 尚未实现：作答统计页与薄弱项、删除科目、进度备份导出、强制倒计时 / 到点交卷、多次考试历史、蓝图的可视化多节编辑与重命名 / 复制 / 导出、应用内 AI、富文本 Markdown 渲染、错题归档 / 手动恢复；这些留待后续垂直切片。
 - 项目所有者已于 2026-12-25 确认按文档默认建议推进（D-001–D-007 及 PRODUCT Q1–Q8 的默认假设）；只有会影响数据格式、范围或需看真实样本决定的新问题才先停下来确认。
 - 导入器只接收规范化 JSON，不解析 Word / PDF。转换规则以 D-008 为准，原始资料和产物不得移出 `private/`；不能把真实题干、答案、解析或其摘录写进公开测试、快照、文档或构建产物。
 
@@ -77,7 +78,7 @@
 
 ## 7. 技术约束（已确认）
 
-项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 2（v1→v2 保留题库），含 `banks`、`practiceSessions`、`learningRecords` store；`banks` 记录为 `storageVersion: 1`，练习会话与学习记录为 `storageVersion: 2`，读取时自动迁移旧版本 1 记录。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
+项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 3（升级保留旧 store），含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams` store；`banks` 记录为 `storageVersion: 1`，练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1），蓝图与试卷记录为 `storageVersion: 1`。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
 
 ## 8. 目录速查
 
@@ -86,15 +87,15 @@ docs/
   PRODUCT.md            产品需求与 MVP 验收
   DATA_SCHEMA.md        题库包 / 试卷蓝图规范
   DECISIONS.md          决策记录
-  GITHUB_SETUP.md       仓库选项与首次推送说明
+  GITHUB_SETUP.md       仓库地址、推送记录与提交前检查
   examples/
     demo-bank.json      四种题型的原创示例题
     demo-paper.json     试卷蓝图示例
 public/
   favicon.svg
 src/
-  App.tsx               导入、本地题库、四种练习与错题本入口
-  App.test.tsx          导入、更新、四种练习、错题本与断点续练测试
+  App.tsx               导入、本地题库、练习、错题本与组卷入口
+  App.test.tsx          导入、更新、练习、错题本、组卷、考试与断点续练测试
   main.tsx
   styles.css
   components/
@@ -106,17 +107,23 @@ src/
     PracticeRunner.tsx  逐题作答、反馈、自评、小结与重练
     WrongBookScreen.tsx 错题筛选、单题重做与已掌握 / 移出
     WrongBookScreen.test.tsx
+    PaperCenterScreen.tsx 随机组卷、蓝图导入 / 保存与当前试卷
+    PaperExamRunner.tsx 考试作答、交卷、成绩与逐题复盘
   domain/
     bank.ts             题库类型、题型标签与汇总
     validateBank.ts     整文件严格校验与定位错误
     parseBank.ts        UTF-8 / JSON 解析与语法错误位置
+    jsonInput.ts        通用 JSON 解析与 UTF-8 错误定位
+    blueprint.ts        试卷蓝图类型、严格校验与引用校验
     bankDiff.ts         按稳定 id 比较题目变化
     practice.ts         筛选计数、顺序、判分、自评、会话与小结
+    paper.ts            组卷抽题、种子随机、考试判分与自评
     *.test.ts           对应单元测试
   storage/
-    database.ts         IndexedDB v2 升级与 store 定义
+    database.ts         IndexedDB v3 升级与 store 定义
     bankRepository.ts   本地题库存储（记录版本 1）
     practiceRepository.ts 练习会话与错题学习记录（记录版本 2，读取时迁移 v1）
+    paperRepository.ts  蓝图、试卷与考试提交（记录版本 1）
     *.test.ts
   test/
     setup.ts            测试环境设置
@@ -124,6 +131,7 @@ src/
 tests/e2e/
   import.spec.ts        Chrome 桌面 / 移动视口端到端测试
   practice.spec.ts      Chrome 桌面 / 移动视口练习、四种模式、错题本与刷新恢复测试
+  paper.spec.ts         Chrome 桌面 / 移动视口蓝图、组卷、考试与刷新恢复测试
 private/                真实题库、转换脚本、规范化 JSON（被忽略，不进入仓库）
 README.md               项目入口
 AGENTS.md               本文件

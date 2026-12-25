@@ -12,6 +12,8 @@ import {
 import {
   APP_DB_VERSION,
   LEARNING_RECORD_STORE_NAME,
+  PAPER_BLUEPRINT_STORE_NAME,
+  PAPER_EXAM_STORE_NAME,
   PRACTICE_SESSION_STORE_NAME,
   openAppDatabase,
 } from './database'
@@ -126,6 +128,8 @@ describe('bank repository', () => {
       expect(database.version).toBe(APP_DB_VERSION)
       expect(database.objectStoreNames.contains(PRACTICE_SESSION_STORE_NAME)).toBe(true)
       expect(database.objectStoreNames.contains(LEARNING_RECORD_STORE_NAME)).toBe(true)
+      expect(database.objectStoreNames.contains(PAPER_BLUEPRINT_STORE_NAME)).toBe(true)
+      expect(database.objectStoreNames.contains(PAPER_EXAM_STORE_NAME)).toBe(true)
     } finally {
       database.close()
     }

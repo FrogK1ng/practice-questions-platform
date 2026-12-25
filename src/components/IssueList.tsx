@@ -16,6 +16,11 @@ export function IssueList({ issues }: IssueListProps) {
                 题目 <code>{issue.questionId}</code>
               </span>
             ) : null}
+            {issue.sectionId ? (
+              <span className="issue__question">
+                大题 <code>{issue.sectionId}</code>
+              </span>
+            ) : null}
             {issue.line !== undefined && issue.column !== undefined ? (
               <span>
                 第 {issue.line} 行，第 {issue.column} 列

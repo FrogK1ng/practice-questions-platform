@@ -17,6 +17,7 @@ export interface ValidationIssue {
   path: string
   message: string
   questionId?: string
+  sectionId?: string
   line?: number
   column?: number
 }

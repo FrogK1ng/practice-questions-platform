@@ -1,0 +1,128 @@
+export const BANK_FORMAT = 'practice-questions-bank' as const
+export const SUPPORTED_SCHEMA_VERSION = 1 as const
+
+export const QUESTION_TYPES = [
+  'single_choice',
+  'multiple_choice',
+  'true_false',
+  'short_answer',
+] as const
+
+export type QuestionType = (typeof QUESTION_TYPES)[number]
+
+export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  single_choice: '单选题',
+  multiple_choice: '多选题',
+  true_false: '判断题',
+  short_answer: '简答题',
+}
+
+export interface SubjectMeta {
+  id: string
+  name: string
+  description?: string
+}
+
+export interface Chapter {
+  id: string
+  name: string
+  order: number
+}
+
+export interface KnowledgePoint {
+  id: string
+  name: string
+  chapterId: string
+  order: number
+}
+
+export interface ChoiceOption {
+  id: string
+  text: string
+}
+
+interface QuestionBase {
+  id: string
+  chapterId: string
+  knowledgePointIds: string[]
+  order: number
+  stem: string
+  explanation?: string
+  difficulty?: number
+  tags?: string[]
+  source?: string
+}
+
+export interface SingleChoiceQuestion extends QuestionBase {
+  type: 'single_choice'
+  options: ChoiceOption[]
+  answer: string
+}
+
+export interface MultipleChoiceQuestion extends QuestionBase {
+  type: 'multiple_choice'
+  options: ChoiceOption[]
+  answer: string[]
+}
+
+export interface TrueFalseQuestion extends QuestionBase {
+  type: 'true_false'
+  answer: boolean
+}
+
+export interface ShortAnswerQuestion extends QuestionBase {
+  type: 'short_answer'
+  answer: string
+}
+
+export type Question =
+  | SingleChoiceQuestion
+  | MultipleChoiceQuestion
+  | TrueFalseQuestion
+  | ShortAnswerQuestion
+
+/** A validated v1 bank after defaults (for optional arrays) have been applied. */
+export interface Bank {
+  format: typeof BANK_FORMAT
+  schemaVersion: typeof SUPPORTED_SCHEMA_VERSION
+  subject: SubjectMeta
+  chapters: Chapter[]
+  knowledgePoints: KnowledgePoint[]
+  questions: Question[]
+  updatedAt?: string
+}
+
+export interface BankSummary {
+  subjectId: string
+  subjectName: string
+  chapterCount: number
+  knowledgePointCount: number
+  questionCount: number
+  byType: Record<QuestionType, number>
+}
+
+export function isQuestionType(value: unknown): value is QuestionType {
+  return (
+    typeof value === 'string' &&
+    (QUESTION_TYPES as readonly string[]).includes(value)
+  )
+}
+
+export function summarizeBank(bank: Bank): BankSummary {
+  const byType = Object.fromEntries(
+    QUESTION_TYPES.map((type) => [type, 0]),
+  ) as Record<QuestionType, number>
+
+  for (const question of bank.questions) {
+    byType[question.type] += 1
+  }
+
+  return {
+    subjectId: bank.subject.id,
+    subjectName: bank.subject.name,
+    chapterCount: bank.chapters.length,
+    knowledgePointCount: bank.knowledgePoints.length,
+    questionCount: bank.questions.length,
+    byType,
+  }
+}

@@ -1,0 +1,136 @@
+# AGENTS.md — AI 开发协作手册
+
+本仓库面向 AI 辅助开发。任何 AI 编码助手或协作者在修改文件前，先读本文，再按第 2 节的顺序读文档。
+
+## 1. 当前阶段（2026-12-25）
+
+- 第一版实施中。已完成的三个垂直切片：
+  1. Vite + React + TypeScript 工程、题库 JSON 导入、整文件校验、IndexedDB 本地保存、导入结果与同科目更新确认。
+  2. 按题型 / 章节 / 知识点选择范围（OR within / AND across、实时命中题量）、顺序练习、客观题判分（多选集合完全一致）、简答参考答案与自评、就地反馈、断点续练、本轮小结、只重做错题与本地错题记录。
+  3. 倒序 / 乱序 / 自定义顺序练习，以及错题本页面（按科目、题型、章节、知识点筛选、重做单题、只刷当前错题、标记已掌握、移出错题本与本地持久化）。
+- 真实资料已按 D-008 在 `private/` 内离线归一化为 v1 JSON，并通过导入器和生产构建浏览器导入验证；脚本、报告和规范化 JSON 都只在 `private/` 中。详情见 README 与 D-008。
+- 尚未实现：作答统计页、删除科目、进度备份导出、试卷蓝图与组卷、应用内 AI、富文本 Markdown 渲染、错题归档 / 手动恢复；这些留待后续垂直切片。
+- 项目所有者已于 2026-12-25 确认按文档默认建议推进（D-001–D-007 及 PRODUCT Q1–Q8 的默认假设）；只有会影响数据格式、范围或需看真实样本决定的新问题才先停下来确认。
+- 导入器只接收规范化 JSON，不解析 Word / PDF。转换规则以 D-008 为准，原始资料和产物不得移出 `private/`；不能把真实题干、答案、解析或其摘录写进公开测试、快照、文档或构建产物。
+
+## 2. 每次开始工作前按顺序阅读
+
+1. [README.md](README.md)：项目是什么、当前状态、文档入口。
+2. [docs/PRODUCT.md](docs/PRODUCT.md)：为谁解决什么、MVP 范围、验收标准、待确认问题。
+3. [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md)：题库包、试卷蓝图与运行时数据的约定。
+4. [docs/DECISIONS.md](docs/DECISIONS.md)：已经提出或确认的方向，不要无意中推翻。
+5. 与任务相关的示例与代码。
+
+### 文档之间的关系
+
+- **PRODUCT.md** 回答“做什么、为什么、做到什么程度”。
+- **DATA_SCHEMA.md** 是题库与试卷蓝图的数据契约；字段、校验与示例必须一致。
+- **DECISIONS.md** 记录选择及其代价；状态为“建议（待确认）”的内容可以讨论，但不要当成已拍板。
+- **README.md** 面向第一次打开仓库的人；实际命令以代码落地后的 README 为准。
+- **AGENTS.md**（本文）是给 AI 的工作守则。
+
+若文档互相冲突，先指出冲突并请用户确认；在得到确认前，不要悄悄选择一边或改写数据格式。实现与文档不一致时，先判断是文档错了还是代码错了，再一起修正。
+
+## 3. 不可违反的项目规则
+
+1. **真实题库不进公开仓库。** 默认只使用 `private/`（已忽略）或示例题；不要把教材原文、老师答案、扫描件或用户个人数据写进公开文件、测试快照或提交历史。
+2. **AI 只生成组卷蓝图，不编题。** 题目、选项、答案、解析必须来自题库原文；不虚构 `id`，不自动把模型文本写入题库，不在未经确认时接入外部模型 API 或后端。
+3. **`id` 是稳定身份。** 不随文本修订、数组排序或重新导入而改变；不把进度绑定到题号下标、题干文本或章节位置。
+4. **客观题自动判分，简答题自评。** 多选题第一版集合完全一致才正确；简答题不伪造自动评分。答错要在题目下方就地显示正确答案与解析：练习时提交后立即显示，考试模式交卷后显示。
+5. **整文件校验、原子导入。** 有无效字段或引用时不得部分导入，错误需能定位到题目 / 字段；题量不足组卷时不得减题、凑题或重复。
+6. **克制范围。** 未经用户确认，不增加账号、后端、云同步、排行榜、社区、OCR、应用内 AI、原生安装包或大型依赖。先完成当前可验收的垂直小功能。
+7. **事实与验证优先。** 不声称“已完成 / 已通过 / 已验证”，除非实际运行过相应检查；不能运行的说明原因。不要把未执行的事写成已完成。
+8. **安全渲染。** 题干、选项、答案、解析可以含受限 Markdown，但不执行原始 HTML、内嵌脚本或远程任意内容；具体过滤实现须有测试。
+
+## 4. 任务工作流
+
+1. **读文档并复述**：用一小段话确认目标、验收标准、不做的范围；有影响产品 / 数据 / 架构的歧义先问。
+2. **给计划**：列出将改哪些文件、怎样验证；复杂任务先计划再动手，不顺手重写无关部分。
+3. **一次做一个垂直切片**：如“导入 + 校验 + 显示题量”，避免同时铺开所有页面。保持 diff 小而聚焦。
+4. **实现并测试**：核心逻辑（校验、判分、抽题、排序）优先写单元测试；用户可见流程用手动走查或浏览器端测试验证。检查手机宽度和刷新后的持久化。
+5. **同步文档与示例**：行为或数据字段变化要更新 README / PRODUCT / DATA_SCHEMA / 示例 / DECISIONS / AGENTS 中受影响的部分；不能只改代码。
+6. **汇报证据**：说明改了什么、实际运行了什么、结果如何、还有哪些风险或未解决项。用户要求提交或推送前，不自动 `git commit` / `git push`。
+
+## 5. “做完”的定义（Definition of Done）
+
+- 对应验收标准逐条满足；未完成项明确列出，不把部分完成说成全部完成。
+- 类型检查、测试与生产构建通过（代码存在后才有这些命令；若命令不存在，不要编造运行结果）。
+- 用户可见的功能需实际打开页面验证：导入、答题、错题反馈、刷新后持久化等关键路径。
+- 新逻辑有测试；数据格式变化同时更新校验器、示例与测试。
+- 界面在桌面与约 375px 手机宽度可用；键盘焦点可见，按钮有可辨认文字。
+- 没有秘密、真实题库、私人答案或不必要的生成文件进入提交范围。
+
+## 6. 命令与环境
+
+环境：Node.js >= 20.19.0；本片使用 Node 20.20.0、npm 10.8.2 验证。命令以 `package.json` 为准，变更时同步更新 README 和本节。
+
+- 安装依赖：`npm install`
+- 开发环境：`npm run dev`
+- 类型检查：`npm run typecheck`
+- 单元 / 组件测试：`npm test`（监听：`npm run test:watch`）
+- 浏览器端测试：`npm run test:e2e`（先构建，再用 Playwright + 本机 Chrome 跑 1280×900 与 375×812 视口；需先释放 4173 端口）
+- 生产构建：`npm run build`
+- 本地预览生产构建：`npm run preview`
+- 一次跑类型、测试和构建：`npm run check`
+
+当前没有单独的 Lint 命令；不要声称跑过不存在的脚本。Playwright 默认 `channel: 'chrome'`，可用环境变量 `PLAYWRIGHT_CHANNEL` 切到 `msedge`。
+
+## 7. 技术约束（已确认）
+
+项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 2（v1→v2 保留题库），含 `banks`、`practiceSessions`、`learningRecords` store；`banks` 记录为 `storageVersion: 1`，练习会话与学习记录为 `storageVersion: 2`，读取时自动迁移旧版本 1 记录。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
+
+## 8. 目录速查
+
+```text
+docs/
+  PRODUCT.md            产品需求与 MVP 验收
+  DATA_SCHEMA.md        题库包 / 试卷蓝图规范
+  DECISIONS.md          决策记录
+  GITHUB_SETUP.md       仓库选项与首次推送说明
+  examples/
+    demo-bank.json      四种题型的原创示例题
+    demo-paper.json     试卷蓝图示例
+public/
+  favicon.svg
+src/
+  App.tsx               导入、本地题库、四种练习与错题本入口
+  App.test.tsx          导入、更新、四种练习、错题本与断点续练测试
+  main.tsx
+  styles.css
+  components/
+    BankSummaryCard.tsx 科目与题量摘要
+    IssueList.tsx       校验问题列表
+    UpdatePreview.tsx   同科目更新差异与确认
+    PracticeFilterFields.tsx 题型 / 章节 / 知识点筛选字段
+    PracticeSetup.tsx   题型 / 章节 / 知识点范围选择
+    PracticeRunner.tsx  逐题作答、反馈、自评、小结与重练
+    WrongBookScreen.tsx 错题筛选、单题重做与已掌握 / 移出
+    WrongBookScreen.test.tsx
+  domain/
+    bank.ts             题库类型、题型标签与汇总
+    validateBank.ts     整文件严格校验与定位错误
+    parseBank.ts        UTF-8 / JSON 解析与语法错误位置
+    bankDiff.ts         按稳定 id 比较题目变化
+    practice.ts         筛选计数、顺序、判分、自评、会话与小结
+    *.test.ts           对应单元测试
+  storage/
+    database.ts         IndexedDB v2 升级与 store 定义
+    bankRepository.ts   本地题库存储（记录版本 1）
+    practiceRepository.ts 练习会话与错题学习记录（记录版本 2，读取时迁移 v1）
+    *.test.ts
+  test/
+    setup.ts            测试环境设置
+    demoFixture.ts
+tests/e2e/
+  import.spec.ts        Chrome 桌面 / 移动视口端到端测试
+  practice.spec.ts      Chrome 桌面 / 移动视口练习、四种模式、错题本与刷新恢复测试
+private/                真实题库、转换脚本、规范化 JSON（被忽略，不进入仓库）
+README.md               项目入口
+AGENTS.md               本文件
+index.html
+vite.config.ts
+playwright.config.ts
+tsconfig*.json
+package.json
+package-lock.json
+```

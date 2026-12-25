@@ -1,0 +1,154 @@
+{
+  "format": "practice-questions-bank",
+  "schemaVersion": 1,
+  "subject": {
+    "id": "demo-software-testing",
+    "name": "软件测试基础（格式示例）",
+    "description": "仅用于演示题库格式的原创示例，不包含任何教材或老师题库内容。"
+  },
+  "updatedAt": "2026-12-25",
+  "chapters": [
+    {
+      "id": "ch01",
+      "name": "第1章 软件测试基础",
+      "order": 10
+    },
+    {
+      "id": "ch02",
+      "name": "第2章 黑盒测试",
+      "order": 20
+    }
+  ],
+  "knowledgePoints": [
+    {
+      "id": "kp-verification",
+      "name": "验证与确认",
+      "chapterId": "ch01",
+      "order": 10
+    },
+    {
+      "id": "kp-coverage",
+      "name": "覆盖准则",
+      "chapterId": "ch01",
+      "order": 20
+    },
+    {
+      "id": "kp-blackbox",
+      "name": "黑盒测试方法",
+      "chapterId": "ch02",
+      "order": 10
+    }
+  ],
+  "questions": [
+    {
+      "id": "demo-ch01-001",
+      "type": "single_choice",
+      "chapterId": "ch01",
+      "knowledgePointIds": [
+        "kp-verification"
+      ],
+      "order": 10,
+      "stem": "下列哪一项最贴切地描述了“验证（Verification）”？",
+      "options": [
+        {
+          "id": "A",
+          "text": "是否按照需求正确地构建了产品"
+        },
+        {
+          "id": "B",
+          "text": "是否构建了用户真正需要的产品"
+        },
+        {
+          "id": "C",
+          "text": "产品是否能够按时交付"
+        },
+        {
+          "id": "D",
+          "text": "产品是否具有最低的售价"
+        }
+      ],
+      "answer": "A",
+      "explanation": "验证关注“是否正确地构建产品”，通常通过评审、检查等方式确认需求与过程产物的一致性；“是否构建了正确的产品”更接近确认（Validation）的关注点。",
+      "difficulty": 2,
+      "tags": [
+        "基本概念"
+      ],
+      "source": "原创示例"
+    },
+    {
+      "id": "demo-ch01-002",
+      "type": "true_false",
+      "chapterId": "ch01",
+      "knowledgePointIds": [
+        "kp-coverage"
+      ],
+      "order": 20,
+      "stem": "语句覆盖率达到 100%，就一定能发现程序中的所有逻辑错误。",
+      "answer": false,
+      "explanation": "语句覆盖只保证每条可执行语句至少执行一次，不能保证所有分支和条件组合都被覆盖，也无法发现需求遗漏等错误。因此不能据此断定所有逻辑错误都会被发现。",
+      "difficulty": 2,
+      "tags": [
+        "白盒测试",
+        "覆盖准则"
+      ],
+      "source": "原创示例"
+    },
+    {
+      "id": "demo-ch02-001",
+      "type": "multiple_choice",
+      "chapterId": "ch02",
+      "knowledgePointIds": [
+        "kp-blackbox"
+      ],
+      "order": 10,
+      "stem": "下列哪些属于黑盒测试技术？",
+      "options": [
+        {
+          "id": "A",
+          "text": "等价类划分"
+        },
+        {
+          "id": "B",
+          "text": "边界值分析"
+        },
+        {
+          "id": "C",
+          "text": "判定覆盖"
+        },
+        {
+          "id": "D",
+          "text": "因果图法"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "D"
+      ],
+      "explanation": "等价类划分、边界值分析和因果图法都不依赖查看程序内部代码，属于黑盒测试技术；判定覆盖需要依据程序内部控制流设计用例，属于白盒测试技术。",
+      "difficulty": 2,
+      "tags": [
+        "测试方法"
+      ],
+      "source": "原创示例"
+    },
+    {
+      "id": "demo-ch02-002",
+      "type": "short_answer",
+      "chapterId": "ch02",
+      "knowledgePointIds": [
+        "kp-blackbox"
+      ],
+      "order": 20,
+      "stem": "简述等价类划分的基本思路，并说明在设计测试用例时通常需要覆盖哪些等价类。",
+      "answer": "等价类划分把输入域划分为若干个互不相交的等价类，使同一等价类中的任意一个输入对揭示缺陷的作用与同类中的其他输入等价。等价类分为有效等价类和无效等价类。设计用例时应覆盖所有有效等价类（在合理前提下可以合并到较少的用例中），并为每个无效等价类至少设计一个用例；每次只覆盖一个无效输入，避免一个无效输入掩盖另一个。",
+      "explanation": "评分要点：划分等价类；区分有效等价类与无效等价类；有效等价类尽量合并覆盖，无效等价类逐一覆盖。",
+      "difficulty": 3,
+      "tags": [
+        "测试方法",
+        "简答题"
+      ],
+      "source": "原创示例"
+    }
+  ]
+}

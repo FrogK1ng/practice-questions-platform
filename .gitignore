@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+test-results/
+playwright-report/
+blob-report/
+
+# Local environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Real question banks, teacher answers and personal material: never commit
+private/
+*.private.json
+*.private.xlsx
+*.private.docx
+*.private.pdf
+
+# Operating systems and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

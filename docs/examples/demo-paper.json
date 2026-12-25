@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "title": "软件测试基础·示例小测",
+  "bankId": "demo-software-testing",
+  "timeLimitMinutes": 20,
+  "seed": 20261225,
+  "sections": [
+    {
+      "id": "single",
+      "name": "一、单项选择题",
+      "type": "single_choice",
+      "filters": {
+        "chapterIds": [
+          "ch01"
+        ],
+        "difficulty": {
+          "min": 1,
+          "max": 5
+        }
+      },
+      "count": 1,
+      "pointsPerQuestion": 2,
+      "order": "sequential"
+    },
+    {
+      "id": "multiple",
+      "name": "二、多项选择题",
+      "type": "multiple_choice",
+      "filters": {
+        "chapterIds": [
+          "ch02"
+        ],
+        "knowledgePointIds": [
+          "kp-blackbox"
+        ]
+      },
+      "count": 1,
+      "pointsPerQuestion": 3,
+      "order": "random"
+    },
+    {
+      "id": "judge",
+      "name": "三、判断题",
+      "type": "true_false",
+      "filters": {
+        "chapterIds": [
+          "ch01"
+        ],
+        "knowledgePointIds": [
+          "kp-coverage"
+        ]
+      },
+      "count": 1,
+      "pointsPerQuestion": 2,
+      "order": "reverse"
+    },
+    {
+      "id": "short",
+      "name": "四、简答题",
+      "type": "short_answer",
+      "filters": {
+        "chapterIds": [
+          "ch02"
+        ],
+        "knowledgePointIds": [
+          "kp-blackbox"
+        ]
+      },
+      "count": 1,
+      "pointsPerQuestion": 5,
+      "order": "sequential"
+    }
+  ]
+}

@@ -2,13 +2,15 @@
 
 本仓库面向 AI 辅助开发。任何 AI 编码助手或协作者在修改文件前，先读本文，再按第 2 节的顺序读文档。
 
-## 1. 当前阶段（2026-12-25）
+## 1. 当前阶段（2026-12-26）
 
-- 第一版实施中。已完成的四个垂直切片：
+- 第一版实施中，当前应用版本 **v0.1.6**（2026-12-26；`package.json` 与 `src/data/releases.ts` 一致）。已完成的四个垂直切片：
   1. Vite + React + TypeScript 工程、题库 JSON 导入、整文件校验、IndexedDB 本地保存、导入结果与同科目更新确认。
   2. 按题型 / 章节 / 知识点选择范围（OR within / AND across、实时命中题量）、顺序练习、客观题判分（多选集合完全一致）、简答参考答案与自评、就地反馈、断点续练、本轮小结、只重做错题与本地错题记录。
   3. 倒序 / 乱序 / 自定义顺序练习，以及错题本页面（按科目、题型、章节、知识点筛选、重做单题、只刷当前错题、标记已掌握、移出错题本与本地持久化）。
   4. 按条件快速随机组卷、v1 试卷蓝图严格校验与本地保存、抽题 / 缺题报告、考试模式作答与刷新续答、交卷判分、简答自评、成绩与逐题复盘、考试结果回写错题记录。
+- 体验改进：本地题库浏览与手动“已做”标记（作答 / 自评自动标记，v3→v4 回填）；随机组卷、已保存蓝图和选择练习范围默认排除已做题目，两页都可“无视已做标记”；右上角设置可按操作录入 / 更改 / 清除八种快捷键（下一题、提交答案、选项 A–D、判断题正确 / 错误；全部默认未绑定；v0.1.6 起下一题 ↔ 提交答案、选择题选项 ↔ 判断题动作可共用按键，但会同时可用的操作仍冲突）、关闭雪花（默认开启）。首页有“查看 JSON 格式要求”导入说明与示例下载，版本更新公告可查看 v0.1.0–v0.1.6 的日期、新增功能与修复记录。不要把这些行为回改成默认绑定快捷键、默认隐藏雪花或默认不排除已做题；普通练习的忽略开关只影响本次，不修改标记、已有会话或试卷。
+- 可用本地 Docker Desktop 托管静态前端：执行 `docker compose up -d --build`，固定访问 `http://127.0.0.1:8088/`。镜像只有 Nginx 与 `dist/`，不包含 `private/`；没有后端或服务端存储，浏览器 IndexedDB 数据仍按访问源隔离，Docker 不会自动导入题库。
 - 真实资料已按 D-008 在 `private/` 内离线归一化为 v1 JSON，并通过导入器和生产构建浏览器导入验证；脚本、报告和规范化 JSON 都只在 `private/` 中。详情见 README 与 D-008。
 - 尚未实现：作答统计页与薄弱项、删除科目、进度备份导出、强制倒计时 / 到点交卷、多次考试历史、蓝图的可视化多节编辑与重命名 / 复制 / 导出、应用内 AI、富文本 Markdown 渲染、错题归档 / 手动恢复；这些留待后续垂直切片。
 - 项目所有者已于 2026-12-25 确认按文档默认建议推进（D-001–D-007 及 PRODUCT Q1–Q8 的默认假设）；只有会影响数据格式、范围或需看真实样本决定的新问题才先停下来确认。
@@ -73,16 +75,22 @@
 - 生产构建：`npm run build`
 - 本地预览生产构建：`npm run preview`
 - 一次跑类型、测试和构建：`npm run check`
+- 本地 Docker Desktop（可选，需 Docker Desktop 运行）：`npm run docker:up`（后台构建并启动，`http://127.0.0.1:8088/`）、`npm run docker:down`（停止并移除容器）、`npm run docker:ps`（查看状态）
 
-当前没有单独的 Lint 命令；不要声称跑过不存在的脚本。Playwright 默认 `channel: 'chrome'`，可用环境变量 `PLAYWRIGHT_CHANNEL` 切到 `msedge`。
+当前没有单独的 Lint 命令；不要声称跑过不存在的脚本。Playwright 默认 `channel: 'chrome'`，可用环境变量 `PLAYWRIGHT_CHANNEL` 切到 `msedge`。设置 `PLAYWRIGHT_BASE_URL`（例如 `http://127.0.0.1:8088`）时 Playwright 不再启动 4173 preview，而是直接测试该地址（Docker 模式先运行 `npm run docker:up`）；不设置时保持原 4173 流程。
 
 ## 7. 技术约束（已确认）
 
-项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 3（升级保留旧 store），含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams` store；`banks` 记录为 `storageVersion: 1`，练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1），蓝图与试卷记录为 `storageVersion: 1`。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
+项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 4（升级保留旧 store），含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams`、`questionMarks` store；`banks` 记录为 `storageVersion: 1`，练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1），蓝图 / 试卷 / 已做标记记录为 `storageVersion: 1`。快捷键与雪花偏好保存在 `localStorage` 的 `practice-questions-platform.settings.v1`（键名沿用旧名；内部 schema v2，`shortcuts` 含八个动作，默认全部 `null`，`snowEnabled: true`；读取 v1 时保留旧下一题快捷键与雪花偏好并补齐新字段）。Docker 部署是静态前端的多阶段镜像（`node:20-alpine` 构建 → `nginx:1.27-alpine` 托管），只绑定 `127.0.0.1:8088`，不改变本地存储与数据格式。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
 
 ## 8. 目录速查
 
 ```text
+Dockerfile              Node 构建阶段 + Nginx 运行阶段
+compose.yaml            本地 Docker 服务（127.0.0.1:8088）与健康检查
+.dockerignore           构建上下文排除 private、依赖和输出
+docker/
+  nginx.conf            静态托管、健康检查与缓存策略
 docs/
   PRODUCT.md            产品需求与 MVP 验收
   DATA_SCHEMA.md        题库包 / 试卷蓝图规范
@@ -109,21 +117,36 @@ src/
     WrongBookScreen.test.tsx
     PaperCenterScreen.tsx 随机组卷、蓝图导入 / 保存与当前试卷
     PaperExamRunner.tsx 考试作答、交卷、成绩与逐题复盘
+    QuestionBankScreen.tsx 本地题库浏览、筛选与已做标记
+    SettingsDialog.tsx  八种快捷键与雪花设置弹窗（录入 / 改绑 / 清除、背景 inert）
+    ImportGuideDialog.tsx 题库 JSON 格式要求弹窗与示例下载
+    ChangelogScreen.tsx 首页版本更新公告与历次更新记录
+    Snowfall.tsx        可关闭的装饰性冬季雪花
+    useQuestionShortcuts.ts 多操作快捷键 hook
+    useQuestionShortcuts.test.tsx
   domain/
     bank.ts             题库类型、题型标签与汇总
     validateBank.ts     整文件严格校验与定位错误
     parseBank.ts        UTF-8 / JSON 解析与语法错误位置
     jsonInput.ts        通用 JSON 解析与 UTF-8 错误定位
     blueprint.ts        试卷蓝图类型、严格校验与引用校验
+    keyboard.ts         快捷键录入、匹配、显示、八动作绑定与 aria 值
+    questionShortcuts.ts 动作到选项 id / 判断布尔值的映射
+    questionMarks.ts    已做标记记录与收集
     bankDiff.ts         按稳定 id 比较题目变化
     practice.ts         筛选计数、顺序、判分、自评、会话与小结
     paper.ts            组卷抽题、种子随机、考试判分与自评
     *.test.ts           对应单元测试
+  data/
+    releases.ts         版本更新公告数据（当前 v0.1.6，含 v0.1.0–v0.1.5）
+    releases.test.ts    版本顺序与 package.json 同步校验
   storage/
-    database.ts         IndexedDB v3 升级与 store 定义
+    database.ts         IndexedDB v4 升级（回填已做标记）与 store 定义
     bankRepository.ts   本地题库存储（记录版本 1）
     practiceRepository.ts 练习会话与错题学习记录（记录版本 2，读取时迁移 v1）
     paperRepository.ts  蓝图、试卷与考试提交（记录版本 1）
+    questionMarkRepository.ts 已做标记读写（记录版本 1）
+    settingsRepository.ts 浏览器本地设置（localStorage）
     *.test.ts
   test/
     setup.ts            测试环境设置
@@ -132,6 +155,7 @@ tests/e2e/
   import.spec.ts        Chrome 桌面 / 移动视口端到端测试
   practice.spec.ts      Chrome 桌面 / 移动视口练习、四种模式、错题本与刷新恢复测试
   paper.spec.ts         Chrome 桌面 / 移动视口蓝图、组卷、考试与刷新恢复测试
+  experience.spec.ts    Chrome 桌面 / 移动视口多操作快捷键、雪花、题库标记、组卷/练习排除、版本公告与导入说明测试
 private/                真实题库、转换脚本、规范化 JSON（被忽略，不进入仓库）
 README.md               项目入口
 AGENTS.md               本文件

@@ -12,6 +12,13 @@ import {
   type UserResponse,
 } from '../domain/practice'
 import {
+  ariaKeyShortcut,
+  formatShortcut,
+  type ChoiceOptionAction,
+  type ShortcutBindings,
+} from '../domain/keyboard'
+import { optionForShortcutAction } from '../domain/questionShortcuts'
+import {
   assessPaperShortAnswer,
   getExamQuestionIds,
   getMissingExamQuestionIds,
@@ -26,11 +33,14 @@ import {
   savePaperExamSelfAssessment,
   saveSubmittedPaperExam,
 } from '../storage/paperRepository'
+import { useQuestionShortcuts } from './useQuestionShortcuts'
 
 interface PaperExamRunnerProps {
   bank: Bank
   exam: PaperExam
   onExit: () => void
+  shortcuts: ShortcutBindings
+  shortcutsEnabled: boolean
 }
 
 interface DisplayOption {
@@ -150,6 +160,8 @@ export function PaperExamRunner({
   bank,
   exam: initialExam,
   onExit,
+  shortcuts,
+  shortcutsEnabled,
 }: PaperExamRunnerProps) {
   const [exam, setExam] = useState(initialExam)
   const examRef = useRef(initialExam)
@@ -160,6 +172,7 @@ export function PaperExamRunner({
   const [reviewIndex, setReviewIndex] = useState(0)
   const [savingAssessmentId, setSavingAssessmentId] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const pointerOptionRef = useRef<string | null>(null)
   const stemId = useId()
   const shortAnswerId = useId()
 
@@ -171,6 +184,13 @@ export function PaperExamRunner({
     ? Math.min(reviewIndex, Math.max(total - 1, 0))
     : Math.min(Math.max(exam.currentIndex, 0), Math.max(total - 1, 0))
   const displayedQuestionId = questionIds[displayedIndex]
+  const displayedQuestionType =
+    displayedQuestionId === undefined
+      ? undefined
+      : bank.questions.find((question) => question.id === displayedQuestionId)?.type
+  const nextShortcut = shortcuts.nextQuestion
+  const nextShortcutLabel =
+    nextShortcut === null ? null : formatShortcut(nextShortcut)
 
   useEffect(() => {
     if (missingIds.length > 0) return
@@ -182,6 +202,57 @@ export function PaperExamRunner({
       heading.focus({ preventScroll: true })
     }
   }, [displayedQuestionId, submitted, missingIds.length])
+
+  const shortcutsReady =
+    shortcutsEnabled && missingIds.length === 0 && displayedQuestionId !== undefined
+  const canChooseInExam =
+    shortcutsReady &&
+    displayedQuestionType !== undefined &&
+    !submitted &&
+    !confirmingSubmit &&
+    !submitting
+  const canChooseChoiceInExam =
+    canChooseInExam &&
+    (displayedQuestionType === 'single_choice' ||
+      displayedQuestionType === 'multiple_choice')
+  useQuestionShortcuts(shortcuts, {
+    nextQuestion: {
+      enabled:
+        shortcutsReady &&
+        displayedIndex < total - 1 &&
+        !confirmingSubmit &&
+        !submitting &&
+        savingAssessmentId === null,
+      run: () => {
+        if (submitted) goToReviewIndex(displayedIndex + 1)
+        else goToExamIndex(displayedIndex + 1)
+      },
+    },
+    optionA: {
+      enabled: canChooseChoiceInExam,
+      run: () => handleAnswerShortcut('optionA'),
+    },
+    optionB: {
+      enabled: canChooseChoiceInExam,
+      run: () => handleAnswerShortcut('optionB'),
+    },
+    optionC: {
+      enabled: canChooseChoiceInExam,
+      run: () => handleAnswerShortcut('optionC'),
+    },
+    optionD: {
+      enabled: canChooseChoiceInExam,
+      run: () => handleAnswerShortcut('optionD'),
+    },
+    trueAnswer: {
+      enabled: canChooseInExam && displayedQuestionType === 'true_false',
+      run: () => handleAnswerShortcut('trueAnswer'),
+    },
+    falseAnswer: {
+      enabled: canChooseInExam && displayedQuestionType === 'true_false',
+      run: () => handleAnswerShortcut('falseAnswer'),
+    },
+  })
 
   if (missingIds.length > 0) {
     return (
@@ -267,6 +338,38 @@ export function PaperExamRunner({
     }
     setError(null)
     commitExam(next)
+  }
+
+  function chooseExamOption(optionId: string) {
+    if (currentQuestion === undefined) return
+    const current = examRef.current
+    if (current.submittedAt !== undefined) return
+    const response = current.answers[displayedQuestionId]?.response
+    if (currentQuestion.type === 'multiple_choice') {
+      const selected = Array.isArray(response) ? response : []
+      const nextSelected = selected.includes(optionId)
+        ? selected.filter((id) => id !== optionId)
+        : [...selected, optionId]
+      saveResponse(displayedQuestionId, nextSelected)
+    } else if (currentQuestion.type === 'true_false') {
+      saveResponse(displayedQuestionId, optionId === 'true')
+    } else {
+      saveResponse(displayedQuestionId, optionId)
+    }
+  }
+
+  function handleAnswerShortcut(
+    action: ChoiceOptionAction | 'trueAnswer' | 'falseAnswer',
+  ) {
+    if (currentQuestion === undefined) return
+    if (examRef.current.submittedAt !== undefined) return
+    if (action === 'trueAnswer' || action === 'falseAnswer') {
+      if (currentQuestion.type !== 'true_false') return
+      saveResponse(displayedQuestionId, action === 'trueAnswer')
+      return
+    }
+    const optionId = optionForShortcutAction(currentQuestion, action)
+    if (optionId !== undefined) chooseExamOption(optionId)
   }
 
   function goToExamIndex(index: number) {
@@ -466,25 +569,25 @@ export function PaperExamRunner({
                 {isMultiple ? '选择所有符合题意的选项' : '选择一个选项'}
               </legend>
               {displayOptions(currentQuestion).map((option) => (
-                <label className="answer-option" key={option.id}>
+                <label
+                  className="answer-option"
+                  key={option.id}
+                  onPointerDown={() => {
+                    pointerOptionRef.current = option.id
+                  }}
+                >
                   <input
                     type={isMultiple ? 'checkbox' : 'radio'}
                     name={`exam-answer-${displayedQuestionId}`}
                     value={option.id}
                     checked={isOptionChecked(currentQuestion, selectedResponse, option.id)}
-                    onChange={() => {
-                      if (isMultiple) {
-                        const selected = Array.isArray(selectedResponse)
-                          ? selectedResponse
-                          : []
-                        const nextSelected = selected.includes(option.id)
-                          ? selected.filter((id) => id !== option.id)
-                          : [...selected, option.id]
-                        saveResponse(displayedQuestionId, nextSelected)
-                      } else if (currentQuestion.type === 'true_false') {
-                        saveResponse(displayedQuestionId, option.id === 'true')
-                      } else {
-                        saveResponse(displayedQuestionId, option.id)
+                    onChange={(event) => {
+                      chooseExamOption(option.id)
+                      if (pointerOptionRef.current === option.id) {
+                        pointerOptionRef.current = null
+                        // Let mouse/touch users immediately use a Space next
+                        // shortcut without losing their selected answer.
+                        event.currentTarget.blur()
                       }
                     }}
                   />
@@ -511,6 +614,12 @@ export function PaperExamRunner({
           </button>
           <p className="question-nav__hint">
             考试模式：可以跳过或回头修改；交卷前不显示正确答案。
+            {nextShortcutLabel !== null ? (
+              <>
+                {' '}
+                · 下一题快捷键：<kbd className="shortcut-key">{nextShortcutLabel}</kbd>
+              </>
+            ) : null}
           </p>
           <button
             type="button"
@@ -518,6 +627,11 @@ export function PaperExamRunner({
             onClick={() => goToExamIndex(displayedIndex + 1)}
             disabled={
               displayedIndex === total - 1 || submitting || confirmingSubmit
+            }
+            aria-keyshortcuts={
+              nextShortcut === null
+                ? undefined
+                : ariaKeyShortcut(nextShortcut)
             }
           >
             {displayedIndex === total - 1 ? '已到最后一题' : '下一题 →'}
@@ -856,6 +970,12 @@ export function PaperExamRunner({
         </button>
         <p className="question-nav__hint">
           逐题复盘 · 简答题自评会同步更新成绩与错题本记录。
+          {nextShortcutLabel !== null ? (
+            <>
+              {' '}
+              · 下一题快捷键：<kbd className="shortcut-key">{nextShortcutLabel}</kbd>
+            </>
+          ) : null}
         </p>
         <button
           type="button"
@@ -863,6 +983,11 @@ export function PaperExamRunner({
           onClick={() => goToReviewIndex(displayedIndex + 1)}
           disabled={
             displayedIndex === total - 1 || savingAssessmentId !== null
+          }
+          aria-keyshortcuts={
+            nextShortcut === null
+              ? undefined
+              : ariaKeyShortcut(nextShortcut)
           }
         >
           {displayedIndex === total - 1 ? '已看完全部题目' : '下一题 →'}

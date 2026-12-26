@@ -455,6 +455,33 @@ describe('paper exam state', () => {
     ).toThrow('已经自评')
   })
 
+  it('excludes marked-done question ids before drawing and fails atomically if that creates a shortage', () => {
+    const blueprint = makeBlueprint([makeSection()])
+    const blocked = generatePaperExam(blueprint, demoBank(), {
+      examId: 'exam-excluded',
+      now: NOW,
+      excludedQuestionIds: ['demo-ch01-001'],
+    })
+    expect(blocked.ok).toBe(false)
+    if (blocked.ok) return
+    expect(blocked.errors[0]).toMatchObject({
+      code: 'SECTION_SHORTAGE',
+      sectionId: 'single',
+      requiredCount: 1,
+      availableCount: 0,
+      shortage: 1,
+    })
+
+    const allowed = generatePaperExam(blueprint, demoBank(), {
+      examId: 'exam-allowed',
+      now: NOW,
+      excludedQuestionIds: ['demo-ch02-001'],
+    })
+    expect(allowed.ok).toBe(true)
+    if (!allowed.ok) return
+    expect(allowed.value.sections[0]?.questionIds).toEqual(['demo-ch01-001'])
+  })
+
   it('produces deterministic random numbers from the seed helper', () => {
     const first = createSeededRandom(123)
     const second = createSeededRandom(123)

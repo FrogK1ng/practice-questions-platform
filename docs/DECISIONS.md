@@ -120,7 +120,7 @@
 
 ---
 
-**2026-12-25 落地记录**：使用 npm；Vite 7.3.8、React 19.3.1、TypeScript 5.9.3；Vitest 4.1.12 + Testing Library + jsdom + fake-indexeddb；Playwright 1.66.1（本机 Chrome，1280×900 与 375×812 视口）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 3，包含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams` 五个 store。`banks` 记录带 `storageVersion: 1`，练习会话与学习记录带 `storageVersion: 2`（旧版本 1 在读取时自动迁移），蓝图与试卷记录带 `storageVersion: 1`；数据库升级保留已有数据。
+**2026-12-25 落地记录**：使用 npm；Vite 7.3.8、React 19.3.1、TypeScript 5.9.3；Vitest 4.1.12 + Testing Library + jsdom + fake-indexeddb；Playwright 1.66.1（本机 Chrome，1280×900 与 375×812 视口）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 3，包含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams` 五个 store。`banks` 记录带 `storageVersion: 1`，练习会话与学习记录带 `storageVersion: 2`（旧版本 1 在读取时自动迁移），蓝图与试卷记录带 `storageVersion: 1`；数据库升级保留已有数据。（后续体验改进已于 2026-12-26 把数据库升为 4 并新增 `questionMarks`，见“体验改进记录”与下节。）
 
 ## D-008 真实资料的离线归一化映射
 
@@ -176,6 +176,41 @@
 - 成绩规则：每题分值来自试卷蓝图快照；客观题等值 / 集合完全一致判定，正确得满分、否则 0 分；简答题仅自评“会”得该题满分，“模糊 / 不会”得 0 分；未作答按 0 分计且不写入错题记录。仍有已作答简答题未自评时只显示“当前得分”和待自评数，全部完成后才显示“最终得分”。总分和得分由程序按题目分值计算，蓝图总分类字段不被接受。
 - 考试结果按与练习相同的错题规则写入 `learningRecords`：答错的客观题、自评“模糊 / 不会”的简答进入错题本；答对不自动移出、不重复累计。已存在已掌握 / 移出状态的题，如果再次答错会重新进入错题本并清除旧 resolution。
 - `timeLimitMinutes` 只作为建议时长保存与显示，当前片不强制倒计时，也不到点自动交卷（强制限时模拟考在 PRODUCT M2）。题库更新后若有题目被删除，旧试卷不会自动删题、补题或改分，组卷中心将其标为无法继续并要求重新生成。
+
+## 部署记录：本地 Docker Desktop 静态托管（2026-12-26）
+
+- 背景：用户在本机打开网页时没有看到真实题库，并询问能否移植到 Docker Desktop。原因不是题库丢失，而是本项目的题库与学习数据全部保存在浏览器 IndexedDB 中，且按访问源（协议 + 主机名 + 端口）隔离；此前真实题库的导入验证发生在自动化测试的临时浏览器上下文中，不会写进用户日常浏览器；换成 `localhost` / `127.0.0.1`、不同端口或不同浏览器配置也不会共享数据。
+- 部署方式：新增多阶段 `Dockerfile`（`node:20-alpine` 构建，`nginx:1.27-alpine` 运行）和 `compose.yaml`。Compose 服务 `web` 只将容器 8080 映射到主机回环地址 `127.0.0.1:8088`，固定访问地址 `http://127.0.0.1:8088/`；带 `/healthz` 健康检查、`restart: unless-stopped`，镜像名为 `practice-questions-platform:local`。Nginx 配置见 `docker/nginx.conf`，对哈希静态资源长缓存、`index.html` 不缓存并设置基础安全响应头。
+- 数据边界：容器只托管 `dist/` 静态前端，不新增后端、账号、数据库或数据卷；`.dockerignore` 明确排除 `private/`、`*.private.*`、依赖和构建输出，镜像中没有真实题库。Docker 不能把浏览器 IndexedDB 搬进容器，也不会自动导入题库：首次使用 Docker 地址时需在页面中导入一次 `private\normalized\software-quality-assurance.private.json`。以后始终使用同一个地址与浏览器配置；停止 / 重建容器不删除浏览器里的数据，清除站点数据或换浏览器配置会看不到原数据（原始 JSON 保留）。
+- 启动命令：首次 `docker compose up -d --build` 或 `npm run docker:up`；之后可在 Docker Desktop 中启动容器，或运行同一命令。停止用 `npm run docker:down`；状态用 `npm run docker:ps`。开发与 Playwright 仍使用原有的 4173 / 5173 端口，与 8088 的数据不互通。
+
+## 体验改进记录（2026-12-26）
+
+- 用户提出三项体验改进：下一题快捷键及设置、可自动 / 手动切换的“已做过”标记与题库浏览（组卷默认排除并可在组卷页无视）、默认开启但可关闭的淡雪花。
+- **快捷键**首轮只映射默认不绑定的“下一题”，使用 localStorage schema v1；v0.1.5 扩展为八个动作并升级 schema v2，见下节。设置可录入一个键或 Ctrl / Alt / Shift / Win 组合键，也可清除；Esc 取消录入，Tab / Esc / 单独修饰键不可绑定。在输入框 / 文本域输入、下拉框、对话框、链接和摘要上不抢占原生键；在按钮 / 单选 / 复选上，如果绑定键是原生激活键（空格、回车，单选组还有方向键）则保留原生行为，其他绑定键仍触发。考试作答中鼠标 / 触摸选中选项后会在 `pointerOptionRef` 命中时释放焦点，使空格快捷键可以立即用于下一题；键盘选择选项时保持焦点，以保留原生操作。损坏或版本未知时回退默认值。
+- **已做标记**使用独立 IndexedDB store `questionMarks`（keyPath `['subjectId','questionId']`，记录版本 1），不与错题 / 学习记录混写。自动标记与学习结果在同一事务提交：练习客观题提交、简答自评；考试交卷时的客观题、考试简答完成自评时。未作答、练习中只提交简答题但未自评的题目不标记。手动切换保存 `source: 'manual'`；解除标记保存 `done: false`（保留显式解除状态）。自动标记不覆盖已是 `done: true` 的记录。v3→v4 升级回填既有 `learningRecords` 为 `done: true, source: 'auto'`；旧题库 / 练习 / 错题 / 蓝图 / 试卷不丢。数据库版本升为 4。
+- **题库浏览**新增“题库”入口和页面：按科目、题型、章节、知识点、完成状态筛选，可按题干 / 题目 id / 来源搜索，并可展开每道题查看选项、答案与解析；手动复选框立即乐观更新并写回，失败时回滚并提示。首轮已做标记只用于组卷排除；v0.1.5 起练习范围也默认排除，并可“无视已做标记”，见下节。不改写错题本；已生成的当前试卷不受之后改标记影响。题库更新时不删除旧标记，只对当前仍存在的题目生效。
+- **组卷排除**作为 `generatePaperExam` 的可选参数 `excludedQuestionIds` 传入（不改变蓝图 / 试卷格式）。随机组卷和已保存蓝图默认排除该科目 `done: true` 的 id，排除后不足仍按整卷 `SECTION_SHORTAGE` 失败并提示可“无视已做标记”重试；组卷页复选框开启后不传排除集合，把已做题也纳入候选。该开关不持久化、每次进入默认关闭（不无视）。生成器仍按节贪心、无放回随机，`seed` 复现语义不变。
+- **雪花**是默认开启的 `localStorage` 外观偏好。`Snowfall` 固定覆盖视口、`pointer-events: none`、`aria-hidden="true"`，不含按钮也不阻挡交互；26 片不同大小 / 速度 / 透明度的淡雪花由 CSS transform 动画驱动，`prefers-reduced-motion: reduce` 时隐藏。设置弹窗中可立即关闭；停用后不再渲染雪花节点。
+- 设置弹窗保留底下的练习屏幕不卸载（打开设置不会丢未提交的选项 / 草稿）。首轮做了对话框焦点陷阱、Esc 关闭和关闭后焦点恢复；v0.1.5 起还会把弹窗外的兄弟节点设为 `inert` 并在关闭时清理，见下节。打开设置时快捷键被禁用。Playwright 增加可选 `PLAYWRIGHT_BASE_URL`：设置时不再启动 4173 preview，可直接测 Docker 8088 地址；不设置时行为不变。
+
+## 作答快捷键、练习范围与版本公告（v0.1.5，2026-12-26）
+
+- 用户追加需求：为“提交答案”、选择题 A / B / C / D 选项和判断题的正确 / 错误按键增加快捷键设置；在“选择练习范围”也提供“无视已做标记”；首页原提示卡改为版本更新公告，点开可看历次新增功能、修复、时间与版本号。
+- **应用版本号**统一归档为 v0.1.0（2026-12-25，导入与基础练习）、v0.1.1（2026-12-25，四模式与错题本）、v0.1.2（2026-12-25，组卷与考试）、v0.1.3（2026-12-26，Docker）、v0.1.4（2026-12-26，题库 / 已做 / 下一题 / 雪花）、v0.1.5（2026-12-26，多操作快捷键 / 练习范围排除 / 版本公告）、v0.1.6（2026-12-26，快捷键共用规则修正与导入格式说明）。此前里程碑没有独立版本号，这次为公告页统一归档；`package.json` 与 `package-lock.json` 在 v0.1.5 升为 `0.1.5`，v0.1.6 升为 `0.1.6`。版本号与各 IndexedDB / storage schema 版本相互独立。
+- **快捷键绑定**：`keyboard.ts` 增加 `SHORTCUT_ACTIONS`、`ShortcutBindings` 与完整校验 / 等值比较；八个动作分别是 `nextQuestion`、`submitAnswer`、`optionA`–`optionD`、`trueAnswer`、`falseAnswer`，全部默认 `null`。旧的 `useNextQuestionShortcut` 重构为 `useQuestionShortcuts`：每个动作有独立 `enabled` 与回调，未启用或绑定不匹配的键不拦截。`questionShortcuts.ts` 把 A–D 映射为当前题目的选项 id（优先按选项 id 字母匹配，否则按选项位置）；判断题动作映射布尔值。v0.1.5 初次实现时限制了每个按键只能绑定一个动作；v0.1.6 已按“只有不会同时启用的操作才可共用”修正，见下节。
+- **快捷键作用域**：下一题仍用于练习、考试作答与考试复盘。选项 / 判断题快捷键只在对应题型且可在该页面作答时触发：练习提交前可选 / 切换多选选项，考试交卷前可选并即时保存。提交答案只用于练习，等价于点击“提交答案 / 提交并查看参考答案”，在已提交或答案未完成时不触发；考试没有单题提交动作，所以不绑定此动作。在文字输入框中普通输入不触发任何快捷键；提交快捷键显式允许带 Ctrl / Alt / Win 的组合键在文字输入框内触发（例如 Ctrl+Enter 提交简答题）。按钮 / 选项的原生激活键和单选方向键仍保留原生行为，因此焦点停在设置按钮等控件上时，绑定为回车的快捷键不会抢占原生点击；读屏 / 键盘用户可用其他绑定或移开焦点。
+- **练习范围默认排除已做**：`PracticeSetup` 读取 `listQuestionMarks()`，用当前科目的 `doneQuestionIds` 过滤出本次有效题库（题目数组减少后复用 `getFilterCounts` / `getOrderedQuestions`），因此题量、题型 / 章节 / 知识点分面计数、顺序 / 倒序 / 乱序候选和自定义候选都按未做题目计算。页首新增“已做题目”区域和“无视已做标记”复选框；默认不勾选、仅当前页面有效、不持久化。读取失败时显示错误并禁用开始，可重试；读取中禁用开始，避免用未过滤的列表启动。已有未完成练习仍可照旧继续。自定义已选列表在未无视时剔除已做题目，重新勾选无视不会自动恢复被剔除项。
+- **设置 schema v2 与迁移**：`AppSettings` 从 `nextQuestionShortcut` 单字段改为 `shortcuts: ShortcutBindings`；`SETTINGS_SCHEMA_VERSION` 升为 2，localStorage 键仍沿用 `practice-questions-platform.settings.v1`。读取到 v1 时保留原下一题快捷键与雪花开关，新增七个绑定为 `null`；v2 校验八个键、完整 `KeyShortcut` 形状与同键冲突（v0.1.6 起按上下文允许共用），无效值退回默认（全部未绑定、雪花默认开启）。没有删除旧 localStorage 键或 IndexedDB 数据。`SettingsDialog` 重写为四组操作（导航、提交作答、选择题选项、判断题），每行独立录入 / 更改 / 清除，录入状态与改绑提示用 `aria-live` 宣告。弹窗打开时把背景兄弟节点设为 `inert` 并在关闭时清理，修复上一版背景仍可被键盘 / 辅助技术访问的问题。
+- **版本公告**：新增 `src/data/releases.ts`（`RELEASES` 新到旧、`CURRENT_RELEASE`）与 `ChangelogScreen`；首页 `.hero-note` 从静态 `<aside>` 改为按钮卡，显示当前版本号、日期、标题与摘要，点击进入公告页。公告页每个版本显示版本号、日期、标题、摘要、“新增功能”和“修复”；没有修复项的版本显示“本版暂无修复记录”。`App` 的页头版本标记、页脚版本号与当前公告卡都从 `CURRENT_RELEASE` 取版本，`releases.test.ts` 校验其与 `package.json` 一致。本次也把首轮开发中实际修过的“题库复选框异步保存前短暂回弹”记入 v0.1.4 的修复记录，v0.1.5 记入弹窗背景 `inert` 修复。
+
+## 快捷键上下文共用与导入格式说明（v0.1.6，2026-12-26）
+
+- 用户实测反馈：快捷键不应一律要求全应用唯一。“提交答案”和“下一题”可共用一个键（未提交时提交，提交后才可下一题）；选择题和判断题不会同时出现，选项快捷键和判断题快捷键也可共用。用户同时询问首页选择题库 JSON 文件的要求是否有说明。
+- **共用规则**：`shortcutActionsCanShare(left, right)` 只允许“下一题 ↔ 提交答案”和“任意选择题选项（optionA–optionD）↔ 任意判断题动作（trueAnswer / falseAnswer）”。其他组合仍视为冲突：同一题型内部（选项 A 与 B、正确与错误）；下一题与选项 / 判断题（考试作答时下一题按钮与选项都可能可用）；提交答案与选项 / 判断题（作答未提交但草稿已选时两者都可能可用）。同一按键在运行时由 `useQuestionShortcuts` 按 `enabled` 决定唯一触发的动作；已有触发逻辑无需改键位映射。
+- **校验与设置 UI**：`isShortcutBindings` 仅拒绝同一上下文的重复键；数据库 / localStorage 中旧的合法设置仍可读取。`SettingsDialog` 录入时分成 `conflictingOwners`（会同时可用，自动清空并显示改绑提示）与 `compatibleOwners`（保留绑定，并显示“与…共用；它们不会同时启用”）；帮助文案与各组说明标明可共用和不可共用的例子。此前 v0.1.5 的“所有重复键均清除”被取代。
+- **导入格式说明**：新增 `ImportGuideDialog`，由首页导入区“查看 JSON 格式要求”按钮打开。内容取自 `DATA_SCHEMA.md`：UTF-8 / 标准 JSON / UTF-8 BOM 允许；顶层 `format`、`schemaVersion: 1`、`subject`、`chapters`、`questions`；科目 / 章节 / 知识点 / 题目必填与可选项；四种题型的 `options` 和 `answer` 形状；未知字段报错、字段路径错误定位；同一 `subject.id` 为更新。提供 `docs/examples/demo-bank.json` 的预览与“下载示例题库 JSON”（通过 data URL + `download`，不新增后端或公共资料）。该说明是文档的速查摘要，不替代校验器 / 完整规范。
+- **版本**：本次为 v0.1.6，`package.json` 与 `package-lock.json` 同步升级；`RELEASES` 增加 v0.1.6（修复快捷键不能共用；新增导入说明与示例下载），首页公告与历史页自动显示该版本。
 
 ---
 

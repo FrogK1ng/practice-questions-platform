@@ -4,6 +4,7 @@ import { afterEach } from 'vitest'
 
 afterEach(() => {
   cleanup()
+  window.localStorage.clear()
 })
 
 // jsdom defines window.scrollTo but logs "Not implemented" when called.

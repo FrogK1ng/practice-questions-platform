@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   QUESTION_TYPE_LABELS,
   type Bank,
@@ -15,6 +15,11 @@ import {
   type PracticeMode,
   type PracticeSession,
 } from '../domain/practice'
+import {
+  doneQuestionIds,
+  type QuestionMarkRecord,
+} from '../domain/questionMarks'
+import { listQuestionMarks } from '../storage/questionMarkRepository'
 import { PracticeFilterFields } from './PracticeFilterFields'
 
 interface PracticeSetupProps {
@@ -89,6 +94,29 @@ export function PracticeSetup({
   })
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
+  const [marks, setMarks] = useState<QuestionMarkRecord[] | null>(null)
+  const [marksError, setMarksError] = useState<string | null>(null)
+  const [marksReload, setMarksReload] = useState(0)
+  const [ignoreDoneMark, setIgnoreDoneMark] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setMarksError(null)
+    listQuestionMarks()
+      .then((records) => {
+        if (active) setMarks(records)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setMarksError(
+            `读取已做标记失败：${errorText(error, '请稍后重试。')}`,
+          )
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [marksReload])
 
   const filters: PracticeFilters = {
     types: [...selectedTypes],
@@ -97,8 +125,17 @@ export function PracticeSetup({
       .map((chapter) => chapter.id),
     knowledgePointIds: [...selectedKnowledgePoints],
   }
-  const counts = getFilterCounts(bank, filters)
-  const orderedQuestions = getOrderedQuestions(bank, filters)
+  const doneSet = doneQuestionIds(marks ?? [], bank.subject.id)
+  const doneInBank = bank.questions.filter((question) => doneSet.has(question.id)).length
+  const effectiveBank =
+    ignoreDoneMark || marks === null
+      ? bank
+      : {
+          ...bank,
+          questions: bank.questions.filter((question) => !doneSet.has(question.id)),
+        }
+  const counts = getFilterCounts(effectiveBank, filters)
+  const orderedQuestions = getOrderedQuestions(effectiveBank, filters)
   const orderedIds = orderedQuestions.map((question) => question.id)
   const knowledgePointGroups = getKnowledgePointGroups(bank, filters.chapterIds)
   const questionById = new Map(
@@ -119,6 +156,17 @@ export function PracticeSetup({
   const startIds = mode === 'custom' ? customIds : orderedIds
   const noStartIds = startIds.length === 0
   const emptyRange = counts.total === 0 && noStartIds
+  const emptyByDone =
+    emptyRange && marks !== null && !ignoreDoneMark && doneInBank > 0
+  const doneIdsKey = [...doneSet].sort().join('\u0000')
+
+  useEffect(() => {
+    if (marks === null || ignoreDoneMark) return
+    setCustomQuestionIds((previous) => {
+      const next = previous.filter((id) => !doneSet.has(id))
+      return next.length === previous.length ? previous : next
+    })
+  }, [doneIdsKey, ignoreDoneMark, marks])
 
   function toggleChapter(chapterId: string) {
     const nextChapters = toggleValue(selectedChapters, chapterId)
@@ -168,7 +216,7 @@ export function PracticeSetup({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (noStartIds || starting) return
+    if (noStartIds || starting || marks === null) return
 
     setStarting(true)
     setStartError(null)
@@ -235,6 +283,52 @@ export function PracticeSetup({
       ) : null}
 
       <form className="panel setup-panel" onSubmit={handleSubmit}>
+        {marksError !== null ? (
+          <div className="alert-banner practice-marks-error" role="alert">
+            <span>{marksError}</span>
+            <button
+              type="button"
+              className="small-button"
+              onClick={() => {
+                setMarks(null)
+                setMarksReload((value) => value + 1)
+              }}
+            >
+              重新读取
+            </button>
+          </div>
+        ) : null}
+
+        <div className="practice-done-policy">
+          <div className="practice-done-policy__text">
+            <p className="kicker">DONE QUESTIONS / 已做题目</p>
+            <p aria-live="polite">
+              {marks === null
+                ? '正在读取已做标记…'
+                : doneInBank === 0
+                  ? '本题库还没有已做标记；新练习仍包含当前范围的全部题目。'
+                  : ignoreDoneMark
+                    ? `本题库已标记 ${doneInBank} 道已做过；当前无视标记，它们也会参与本次练习。`
+                    : `本题库已标记 ${doneInBank} 道已做过；新练习默认不包含这些题。`}
+            </p>
+          </div>
+          <label className="paper-ignore-toggle">
+            <input
+              type="checkbox"
+              checked={ignoreDoneMark}
+              disabled={marks === null || starting}
+              onChange={(event) => {
+                setStartError(null)
+                setIgnoreDoneMark(event.target.checked)
+              }}
+            />
+            <span>
+              <strong>无视已做标记</strong>
+              <small>让已做过的题也参与这次练习；不会修改标记。</small>
+            </span>
+          </label>
+        </div>
+
         <PracticeFilterFields
           bank={bank}
           filters={filters}
@@ -402,7 +496,9 @@ export function PracticeSetup({
           </p>
           {emptyRange ? (
             <p className="setup-match__detail setup-match__empty">
-              当前范围没有匹配题目，请调整筛选条件。
+              {emptyByDone
+                ? '当前范围没有可练习的题目：符合条件的题都已标记为已做过。可以勾选上方“无视已做标记”或调整筛选条件。'
+                : '当前范围没有匹配题目，请调整筛选条件。'}
             </p>
           ) : (
             <p className="setup-match__detail">{matchDetail}</p>
@@ -419,7 +515,7 @@ export function PracticeSetup({
           <button
             type="submit"
             className="primary-button"
-            disabled={noStartIds || starting}
+            disabled={noStartIds || starting || marks === null}
           >
             {starting
               ? '正在开始…'

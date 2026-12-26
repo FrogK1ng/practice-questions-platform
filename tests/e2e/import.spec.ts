@@ -139,10 +139,11 @@ test('imports the demo bank, shows counts and persists after reload', async ({
     page.getByText('还没有导入题库。选择上面的 JSON 文件开始。'),
   ).toBeVisible()
 
-  // The file input is the first focusable control and must have a visible
-  // keyboard focus indicator (not just the browser's default focus ring).
+  // The header settings trigger, the homepage release announcement card and
+  // the file input are the first focusable controls and must all have a
+  // visible keyboard focus indicator (not just the default browser ring).
   await page.keyboard.press('Tab')
-  const focus = await page.evaluate(() => {
+  const focusDetails = () => page.evaluate(() => {
     const element = document.activeElement as HTMLElement | null
     if (!element) return null
     const style = getComputedStyle(element)
@@ -152,6 +153,19 @@ test('imports the demo bank, shows counts and persists after reload', async ({
       outlineWidth: style.outlineWidth,
     }
   })
+  const settingsFocus = await focusDetails()
+  expect(settingsFocus?.tag).toBe('BUTTON')
+  expect(settingsFocus?.outlineStyle).not.toBe('none')
+  expect(settingsFocus?.outlineWidth).not.toBe('0px')
+
+  await page.keyboard.press('Tab')
+  const announcementFocus = await focusDetails()
+  expect(announcementFocus?.tag).toBe('BUTTON')
+  expect(announcementFocus?.outlineStyle).not.toBe('none')
+  expect(announcementFocus?.outlineWidth).not.toBe('0px')
+
+  await page.keyboard.press('Tab')
+  const focus = await focusDetails()
   expect(focus).not.toBeNull()
   expect(focus?.tag).toBe('INPUT')
   expect(focus?.outlineStyle).not.toBe('none')

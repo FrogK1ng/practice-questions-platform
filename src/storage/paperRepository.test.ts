@@ -11,6 +11,7 @@ import {
 import { validateBank } from '../domain/validateBank'
 import { BANK_DB_NAME } from './bankRepository'
 import { listLearningRecords } from './practiceRepository'
+import { listQuestionMarks } from './questionMarkRepository'
 import {
   PAPER_RECORD_SCHEMA_VERSION,
   deletePaperBlueprint,
@@ -130,6 +131,7 @@ describe('paper repository', () => {
     }
     await savePaperExam(exam)
     expect(await listLearningRecords()).toEqual([])
+    expect(await listQuestionMarks()).toEqual([])
 
     const submitted = submitPaperExam(exam, bank, '2026-12-25T15:02:00.000Z')
     await saveSubmittedPaperExam(submitted.exam, submitted.outcomes)
@@ -138,6 +140,13 @@ describe('paper repository', () => {
     )
     let records = await listLearningRecords()
     expect(records).toHaveLength(3)
+    let marks = await listQuestionMarks()
+    expect(marks.map((mark) => mark.questionId)).toEqual([
+      'demo-ch01-001',
+      'demo-ch01-002',
+      'demo-ch02-001',
+    ])
+    expect(marks.every((mark) => mark.done && mark.source === 'auto')).toBe(true)
     expect(
       records.map((record) => ({
         questionId: record.questionId,
@@ -195,6 +204,13 @@ describe('paper repository', () => {
       wrongCount: 1,
       lastOutcome: 'fuzzy',
     })
+    marks = await listQuestionMarks()
+    expect(marks.map((mark) => mark.questionId)).toEqual([
+      'demo-ch01-001',
+      'demo-ch01-002',
+      'demo-ch02-001',
+      'demo-ch02-002',
+    ])
 
     await expect(
       savePaperExamSelfAssessment(assessed.exam, assessed.outcome),

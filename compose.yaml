@@ -1,0 +1,18 @@
+name: practice-questions-platform
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: practice-questions-platform:local
+    container_name: practice-questions-platform
+    ports:
+      - "127.0.0.1:8088:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

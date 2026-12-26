@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
 const channel = process.env.PLAYWRIGHT_CHANNEL ?? 'chrome'
+const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL
+const baseURL = externalBaseURL ?? 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -8,18 +10,21 @@ export default defineConfig({
   reporter: [['list']],
   forbidOnly: Boolean(process.env.CI),
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL,
     channel,
     headless: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  webServer: {
-    command: 'npm run preview -- --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  webServer:
+    externalBaseURL === undefined
+      ? {
+          command: 'npm run preview -- --port 4173 --strictPort',
+          url: 'http://127.0.0.1:4173',
+          reuseExistingServer: false,
+          timeout: 120_000,
+        }
+      : undefined,
   projects: [
     {
       name: 'desktop-chrome',

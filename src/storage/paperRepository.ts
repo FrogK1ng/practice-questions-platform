@@ -8,11 +8,13 @@ import {
   LEARNING_RECORD_STORE_NAME,
   PAPER_BLUEPRINT_STORE_NAME,
   PAPER_EXAM_STORE_NAME,
+  QUESTION_MARK_STORE_NAME,
   openAppDatabase,
   requestToPromise,
   transactionDone,
 } from './database'
 import { applyLearningOutcome } from './practiceRepository'
+import { markQuestionDoneInTransaction } from './questionMarkRepository'
 
 export const PAPER_RECORD_SCHEMA_VERSION = 1 as const
 
@@ -194,13 +196,18 @@ export async function saveSubmittedPaperExam(
   const database = await openAppDatabase()
   try {
     const transaction = database.transaction(
-      [PAPER_EXAM_STORE_NAME, LEARNING_RECORD_STORE_NAME],
+      [
+        PAPER_EXAM_STORE_NAME,
+        LEARNING_RECORD_STORE_NAME,
+        QUESTION_MARK_STORE_NAME,
+      ],
       'readwrite',
     )
     const done = transactionDone(transaction)
     void done.catch(() => undefined)
     const examStore = transaction.objectStore(PAPER_EXAM_STORE_NAME)
     const learningStore = transaction.objectStore(LEARNING_RECORD_STORE_NAME)
+    const markStore = transaction.objectStore(QUESTION_MARK_STORE_NAME)
     const stored = await readExactStoredExam(examStore, exam)
     if (stored.submittedAt !== undefined) {
       throw new Error('这份试卷已经交卷。')
@@ -222,6 +229,12 @@ export async function saveSubmittedPaperExam(
         answeredAt: outcome.answeredAt,
       })
       learningStore.put(record)
+      await markQuestionDoneInTransaction(
+        markStore,
+        exam.subjectId,
+        outcome.questionId,
+        new Date().toISOString(),
+      )
     }
     examStore.put(exam)
     await done
@@ -246,13 +259,18 @@ export async function savePaperExamSelfAssessment(
   const database = await openAppDatabase()
   try {
     const transaction = database.transaction(
-      [PAPER_EXAM_STORE_NAME, LEARNING_RECORD_STORE_NAME],
+      [
+        PAPER_EXAM_STORE_NAME,
+        LEARNING_RECORD_STORE_NAME,
+        QUESTION_MARK_STORE_NAME,
+      ],
       'readwrite',
     )
     const done = transactionDone(transaction)
     void done.catch(() => undefined)
     const examStore = transaction.objectStore(PAPER_EXAM_STORE_NAME)
     const learningStore = transaction.objectStore(LEARNING_RECORD_STORE_NAME)
+    const markStore = transaction.objectStore(QUESTION_MARK_STORE_NAME)
     const stored = await readExactStoredExam(examStore, exam)
     if (stored.submittedAt === undefined) {
       throw new Error('交卷后才能保存简答题自评。')
@@ -273,6 +291,12 @@ export async function savePaperExamSelfAssessment(
       answeredAt: outcome.answeredAt,
     })
     learningStore.put(record)
+    await markQuestionDoneInTransaction(
+      markStore,
+      exam.subjectId,
+      outcome.questionId,
+      new Date().toISOString(),
+    )
     examStore.put(exam)
     await done
   } finally {

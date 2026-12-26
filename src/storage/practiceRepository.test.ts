@@ -25,6 +25,7 @@ import {
   savePracticeAnswer,
   savePracticeSession,
 } from './practiceRepository'
+import { listQuestionMarks } from './questionMarkRepository'
 
 function demoBank(): Bank {
   const result = validateBank(cloneDemoBank())
@@ -132,6 +133,16 @@ describe('practice repository', () => {
     expect(await listLearningRecords()).toEqual([record])
     expect(await listLearningRecords(bank.subject.id)).toEqual([record])
     expect(await listLearningRecords('other-subject')).toEqual([])
+    expect(await listQuestionMarks()).toEqual([
+      {
+        storageVersion: 1,
+        subjectId: bank.subject.id,
+        questionId: question.id,
+        done: true,
+        source: 'auto',
+        updatedAt: expect.any(String),
+      },
+    ])
   })
 
   it('does not remove a wrong-book entry after a later correct answer', async () => {
@@ -190,6 +201,7 @@ describe('practice repository', () => {
     session.updatedAt = '2026-12-25T13:06:00.000Z'
     await savePracticeSession(session)
     expect(await listLearningRecords()).toEqual([])
+    expect(await listQuestionMarks()).toEqual([])
 
     session.answers[question.id] = assessShortAnswer(
       submitted,
@@ -204,6 +216,16 @@ describe('practice repository', () => {
       lastOutcome: 'fuzzy',
       lastAnsweredAt: '2026-12-25T13:06:00.000Z',
     })
+    expect(await listQuestionMarks()).toEqual([
+      {
+        storageVersion: 1,
+        subjectId: bank.subject.id,
+        questionId: question.id,
+        done: true,
+        source: 'auto',
+        updatedAt: expect.any(String),
+      },
+    ])
 
     await deletePracticeSession(bank.subject.id)
     expect(await listPracticeSessions()).toEqual([])

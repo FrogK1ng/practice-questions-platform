@@ -11,6 +11,13 @@ import {
   type Question,
 } from '../domain/bank'
 import {
+  ariaKeyShortcut,
+  formatShortcut,
+  type ChoiceOptionAction,
+  type ShortcutBindings,
+} from '../domain/keyboard'
+import { optionForShortcutAction } from '../domain/questionShortcuts'
+import {
   PRACTICE_MODE_LABELS,
   SELF_ASSESSMENTS,
   assessShortAnswer,
@@ -32,6 +39,7 @@ import {
   savePracticeAnswer,
   savePracticeSession,
 } from '../storage/practiceRepository'
+import { useQuestionShortcuts } from './useQuestionShortcuts'
 
 interface PracticeRunnerProps {
   bank: Bank
@@ -40,6 +48,8 @@ interface PracticeRunnerProps {
   onExit: () => void
   onRetry: (questionIds: string[], mode: PracticeMode) => Promise<void>
   onOpenSetup: () => void
+  shortcuts: ShortcutBindings
+  shortcutsEnabled: boolean
 }
 
 interface DisplayOption {
@@ -218,6 +228,8 @@ function PracticeQuestionView({
   questionId,
   onSessionChange,
   onExit,
+  shortcuts,
+  shortcutsEnabled,
 }: PracticeQuestionViewProps) {
   const currentIndex = session.currentIndex
   const total = session.questionIds.length
@@ -292,8 +304,7 @@ function PracticeQuestionView({
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function submitCurrentAnswer() {
     if (isAnswered || saving || !draftComplete) return
 
     const now = new Date().toISOString()
@@ -331,6 +342,11 @@ function PracticeQuestionView({
     } finally {
       setSaving(false)
     }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await submitCurrentAnswer()
   }
 
   async function handleSelfAssessment(value: SelfAssessment) {
@@ -390,6 +406,63 @@ function PracticeQuestionView({
     }
     await persistSession(updated)
   }
+
+  function chooseChoiceByShortcut(action: ChoiceOptionAction) {
+    const optionId = optionForShortcutAction(question, action)
+    if (optionId !== undefined) toggleOption(optionId)
+  }
+
+  function chooseTrueFalseByShortcut(value: boolean) {
+    if (question.type !== 'true_false') return
+    toggleOption(value ? 'true' : 'false')
+  }
+
+  const canChooseBeforeSubmit = shortcutsEnabled && !isAnswered && !saving
+  const isChoiceQuestion =
+    question.type === 'single_choice' || question.type === 'multiple_choice'
+  useQuestionShortcuts(shortcuts, {
+    nextQuestion: {
+      enabled: shortcutsEnabled && !saving && answerComplete,
+      run: () => {
+        void handleNext()
+      },
+    },
+    submitAnswer: {
+      enabled: canChooseBeforeSubmit && draftComplete,
+      run: () => {
+        void submitCurrentAnswer()
+      },
+      allowModifiedInTextEntry: true,
+    },
+    optionA: {
+      enabled: canChooseBeforeSubmit && isChoiceQuestion,
+      run: () => chooseChoiceByShortcut('optionA'),
+    },
+    optionB: {
+      enabled: canChooseBeforeSubmit && isChoiceQuestion,
+      run: () => chooseChoiceByShortcut('optionB'),
+    },
+    optionC: {
+      enabled: canChooseBeforeSubmit && isChoiceQuestion,
+      run: () => chooseChoiceByShortcut('optionC'),
+    },
+    optionD: {
+      enabled: canChooseBeforeSubmit && isChoiceQuestion,
+      run: () => chooseChoiceByShortcut('optionD'),
+    },
+    trueAnswer: {
+      enabled: canChooseBeforeSubmit && question.type === 'true_false',
+      run: () => chooseTrueFalseByShortcut(true),
+    },
+    falseAnswer: {
+      enabled: canChooseBeforeSubmit && question.type === 'true_false',
+      run: () => chooseTrueFalseByShortcut(false),
+    },
+  })
+
+  const nextShortcut = shortcuts.nextQuestion
+  const nextShortcutLabel =
+    nextShortcut === null ? null : formatShortcut(nextShortcut)
 
   const navHint = isAnswered
     ? answerComplete
@@ -532,6 +605,11 @@ function PracticeQuestionView({
                 type="submit"
                 className="primary-button"
                 disabled={!draftComplete || saving}
+                aria-keyshortcuts={
+                  shortcuts.submitAnswer === null
+                    ? undefined
+                    : ariaKeyShortcut(shortcuts.submitAnswer)
+                }
               >
                 {saving
                   ? '正在保存…'
@@ -664,12 +742,25 @@ function PracticeQuestionView({
         >
           ← 上一题
         </button>
-        <p className="question-nav__hint">{navHint}</p>
+        <p className="question-nav__hint">
+          {navHint}
+          {nextShortcutLabel !== null ? (
+            <>
+              {' '}
+              · 下一题快捷键：<kbd className="shortcut-key">{nextShortcutLabel}</kbd>
+            </>
+          ) : null}
+        </p>
         <button
           type="button"
           className="primary-button"
           onClick={() => void handleNext()}
           disabled={!answerComplete || saving}
+          aria-keyshortcuts={
+            nextShortcut === null
+              ? undefined
+              : ariaKeyShortcut(nextShortcut)
+          }
         >
           {saving
             ? '正在保存…'

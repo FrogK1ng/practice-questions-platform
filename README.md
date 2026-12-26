@@ -2,8 +2,8 @@
 
 一个面向自建题库的本地优先刷题 Web 应用：导入题库、答案和解析，按科目 / 题型 / 章节 / 知识点练习，自动收集错题，并支持按结构组卷。
 
-> **当前阶段：第一版实施中（v0.1，2026-12-25）。**
-> 已完成四个垂直切片：①题库 JSON 导入、严格校验、本地保存与结果核对；②范围选择与顺序练习；③倒序 / 乱序 / 自定义练习与错题本；④随机组卷、试卷蓝图导入与考试模式（交卷判分、简答自评、逐题复盘）。界面统计与备份导出等仍在后续切片。
+> **当前阶段：第一版实施中（v0.1.6，2026-12-26）。**
+> 已完成四个垂直切片：①题库 JSON 导入、严格校验、本地保存与结果核对；②范围选择与顺序练习；③倒序 / 乱序 / 自定义练习与错题本；④随机组卷、试卷蓝图导入与考试模式（交卷判分、简答自评、逐题复盘）。体验改进已包括：题库浏览与已做标记、组卷和练习范围默认跳过已做、下一题 / 提交 / 选项 / 判断题快捷键（上下文互斥的操作可共用按键）、可关闭的冬季雪花、首页版本更新公告与题库 JSON 格式说明。界面统计与备份导出等仍在后续切片。
 
 ## 当前可用
 
@@ -15,6 +15,7 @@
 - 校验成功后展示科目名、科目 id、章节数、知识点数、总题数，以及单选题 / 多选题 / 判断题 / 简答题各自题量，并保存到当前浏览器的 IndexedDB。
 - 再次导入相同 `subject.id` 时，先对比并展示科目名、各题型题量、题目新增 / 删除 / 修改 / 未变数量；用户确认后才替换，取消则不改动现有数据。
 - 同一浏览器可保存多个科目；旧版数据库升级不会丢失已导入题库。
+- 首页导入区的“查看 JSON 格式要求”会打开格式说明：列出文件编码、顶层 / 科目 / 章节 / 知识点 / 题目字段、四种题型的 `answer` 写法、常见校验规则，并可下载含四种题型的示例题库。说明的完整版见 [数据格式规范](docs/DATA_SCHEMA.md)。
 
 ### 练习范围与四种模式
 
@@ -47,6 +48,16 @@
 - 交卷 / 自评会同步更新错题记录：答错的客观题和自评“模糊 / 不会”的简答进入错题本，答对不会自动移出；未作答题目按 0 分计，不写入错题本。
 - `timeLimitMinutes` 目前保存并显示为“建议时长”，**不会强制倒计时或到点自动交卷**（限时强制交卷在 M2）。若题库更新导致试卷引用不存在的题目，旧试卷会被标记为无法继续，需重新组卷。
 
+### 题库浏览、已做标记与体验设置
+
+- 本地题库标题旁有“题库”入口（每张题库卡也有“查看题库”）。可以按题型 / 章节 / 知识点筛选，搜索题干、题目 id 或来源，按“全部 / 只看未做 / 只看已做”查看，并展开每道题查看选项、答案与解析。列表不执行或渲染题目中的 HTML。
+- 每道题右上角有“已做过”复选框，可手动标记或解除；状态保存在本地并立即生效。**自动标记**：练习中客观题提交后、简答题完成自评后，考试中交卷的客观题、完成自评的简答题都会自动记为已做过；未作答不标记。已有学习记录会在数据库升级时回填为已做过。标记独立于错题本：标记不会清除错题，答对也不会自动解除标记。
+- **组卷和练习范围都默认排除已做过**：随机组卷、已保存蓝图在抽题前，以及“选择练习范围”在题量统计和候选题生成前，都会排除已做过标记的题目；两处各有一个“无视已做标记”复选框，开启后即可让已做题参与该次组卷或练习（不修改标记）。练习范围页的开关默认关闭、不持久化，只影响接下来开始的练习，不改变正在进行的会话；排除后题量不足仍按整卷失败并报告缺口。已生成的当前试卷不受之后改标记影响。读取已做标记失败时，练习范围页会提示并禁用开始，可重试。
+- 在练习范围页，自定义已选列表里若含有已做题目，未勾选“无视已做标记”时会被排除出本次作答；重新勾选不会自动恢复此前被移除的项，可在候选中重新加入。进入已有未完成练习仍可继续原来的题目与进度。
+- 右上角“设置”按操作提供快捷键：**下一题、提交答案、单选题 / 多选题的选项 A / B / C / D、判断题“正确 / 错误”**，全部默认未绑定。每一项都可以“录入 / 更改 / 清除”，支持单个按键或 Ctrl / Alt / Shift / Win 组合键；Esc 取消录入，Tab 与 Esc 不能绑定。**不会同时启用的操作可以共用一个按键**：下一题与提交答案（练习未提交时提交可用，提交后下一题才可用）；任意选择题选项与任意判断题选项（题型互斥）。会同时可用的操作仍不能共用同一个键，例如选项 A 与选项 B、正确与错误、提交答案与选项 A、下一题与选项 A；录入这样的冲突键会自动从原操作清除并提示。下一题快捷键用于练习、考试作答和考试复盘；提交答案只在练习里生效（考试没有单题提交）；选项和判断题快捷键在练习与考试作答中生效。焦点在文字输入中时不抢占普通输入，简答题要直接在输入框里提交需使用带 Ctrl / Alt / Win 的提交快捷键；按钮 / 选项上的空格、回车和单选组方向键仍保留原生操作；动作不可用或已作答锁定时不触发。设置后按钮的 `aria-keyshortcuts` 会标出相应绑定。
+- **冬季雪花**默认开启，是覆盖全页、不可点击且对辅助技术隐藏的淡雪花动画；可在设置中关闭并记住。系统启用“减少动态效果”时自动隐藏。设置保存在当前浏览器 `localStorage`（不是题库数据）；清除站点数据会恢复默认。
+- **版本更新公告**：首页原来的切片提示卡改为当前版本的公告卡，显示版本号、日期、标题和摘要；点击进入公告页，按时间倒序列出各版本的版本号、日期、新增功能和修复记录（没有修复项的版本会明确写“本版暂无修复记录”）。当前是 `v0.1.6`，历史记录从 `v0.1.0` 到 `v0.1.5`。版本数据源是 `src/data/releases.ts`，版本号与 `package.json` 一致，并有测试检查。
+
 **尚未实现**：作答统计页与薄弱项、删除科目、进度备份导出、强制倒计时 / 到点交卷、多次考试历史、在应用内可视化编辑多节蓝图（重命名 / 复制 / 导出）、应用内 AI 组卷；不内置题目编辑器，也不解析 Word / PDF。题干 / 选项 / 答案 / 解析中的 Markdown 目前按纯文本安全显示（未渲染富文本或 HTML）。错题归档与手动恢复也尚未实现。
 
 ## 快速开始
@@ -60,6 +71,18 @@ npm run dev
 
 终端会打印本地开发地址，用浏览器打开即可。公开示例文件是 [docs/examples/demo-bank.json](docs/examples/demo-bank.json)。
 
+### 本地 Docker Desktop（日常推荐）
+
+先启动 Docker Desktop，然后在 `D:\个人开发` 执行一次：
+
+```powershell
+docker compose up -d --build
+```
+
+打开 **http://127.0.0.1:8088/**。之后在 Docker Desktop 启动容器 `practice-questions-platform` 即可，不需要每次都开终端；也可以在项目目录运行 `npm run docker:up` 重新构建并启动。停止用 `npm run docker:down`，查看状态用 `npm run docker:ps`。容器只绑定本机 `127.0.0.1`，镜像只包含构建后的静态页面和 Nginx 配置，不包含 `private/` 或真实题库，也没有后端服务。
+
+> **浏览器数据按访问地址隔离。** 题库、进度、错题、蓝图和试卷都保存在浏览器的 IndexedDB 里，不放在 Docker 容器中。Docker 固定地址 `http://127.0.0.1:8088/` 与 `http://127.0.0.1:4173/`、`http://localhost:5173/` 不共享数据。第一次打开 Docker 地址时，在首页选择并导入 `private\normalized\software-quality-assurance.private.json`；导入一次后，数据就保存在该地址当前使用的浏览器中。请始终使用同一个地址，不要混用 `localhost` / `127.0.0.1` 或不同端口；无痕窗口或清除站点数据会导致这些本地数据丢失，原始 JSON 请自行保留。
+
 ## 命令
 
 | 命令 | 用途 |
@@ -69,16 +92,31 @@ npm run dev
 | `npm run typecheck` | 检查应用、配置和端到端测试的 TypeScript 类型 |
 | `npm test` | 运行 Vitest 单元 / 组件测试（jsdom + fake-indexeddb） |
 | `npm run test:watch` | 监听模式运行 Vitest |
-| `npm run test:e2e` | 先构建生产包，再用 Playwright 在 Chrome 桌面（1280×900）和移动（375×812）视口跑导入、练习、错题本、组卷与考试的浏览器端测试；需先释放 4173 端口 |
+| `npm run test:e2e` | 先构建生产包，再用 Playwright 在 Chrome 桌面（1280×900）和移动（375×812）视口跑导入、练习、错题本、组卷、考试与体验设置的浏览器端测试；默认需先释放 4173 端口 |
 | `npm run build` | 类型检查并生成生产构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建（默认 `http://127.0.0.1:4173`） |
 | `npm run check` | 依次执行类型检查、单元 / 组件测试和生产构建 |
+| `npm run docker:up` | 构建镜像并在后台启动 Docker 容器（`http://127.0.0.1:8088/`） |
+| `npm run docker:down` | 停止并移除容器与 Compose 网络（镜像和浏览器数据保留） |
+| `npm run docker:ps` | 查看 Docker 容器状态与健康检查 |
 
-Playwright 默认使用系统 Chrome；如本机使用 Edge，可在 PowerShell 中设置 `$env:PLAYWRIGHT_CHANNEL='msedge'` 后再运行 `npm run test:e2e`。
+Playwright 默认使用系统 Chrome；如本机使用 Edge，可在 PowerShell 中设置 `$env:PLAYWRIGHT_CHANNEL='msedge'` 后再运行 `npm run test:e2e`。如果要直接测试正在运行的 Docker 地址（不再启动 4173 预览服务），可运行：
+
+```powershell
+$env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:8088'
+npx playwright test
+```
+
+不设置 `PLAYWRIGHT_BASE_URL` 时，测试仍使用原来的 4173 预览服务器。Docker 模式需要先 `npm run docker:up` 构建最新镜像。
 
 ## 目录结构
 
 ```text
+Dockerfile               Node 构建阶段 + Nginx 运行阶段
+compose.yaml             本地 Docker 服务与 127.0.0.1:8088 端口
+.dockerignore            不把 private、依赖和构建输出送进 Docker 上下文
+docker/
+  nginx.conf             静态托管、健康检查与缓存策略
 docs/
   PRODUCT.md            产品需求与 MVP 验收
   DATA_SCHEMA.md        题库包 / 试卷蓝图 / 当前运行时存储的数据契约
@@ -105,21 +143,36 @@ src/
     WrongBookScreen.test.tsx
     PaperCenterScreen.tsx 随机组卷、蓝图导入 / 保存与当前试卷
     PaperExamRunner.tsx 考试作答、交卷、成绩与逐题复盘
+    QuestionBankScreen.tsx 本地题库浏览、筛选与已做标记
+    SettingsDialog.tsx  快捷键与雪花设置弹窗
+    ImportGuideDialog.tsx 首页题库 JSON 格式要求说明与示例下载
+    ChangelogScreen.tsx 首页版本更新公告与历次更新记录
+    Snowfall.tsx        可关闭的装饰性冬季雪花
+    useQuestionShortcuts.ts 多操作全局快捷键 hook
+    useQuestionShortcuts.test.tsx
   domain/
     bank.ts             题库类型、题型标签与汇总
     validateBank.ts     整文件严格校验与定位错误
     parseBank.ts        UTF-8 / JSON 解析与语法错误位置
     jsonInput.ts        通用 JSON 解析与 UTF-8 错误定位
     blueprint.ts        试卷蓝图类型、严格校验与引用校验
+    keyboard.ts         快捷键录入、匹配、显示、动作绑定与 aria 值
+    questionShortcuts.ts 动作到选项 id / 判断值的映射
+    questionMarks.ts    已做标记记录与按科目收集
     bankDiff.ts         按稳定 id 比较题目变化
     practice.ts         筛选计数、顺序、判分、自评、会话与小结
     paper.ts            组卷抽题、种子随机、考试判分与自评
     *.test.ts           对应单元测试
+  data/
+    releases.ts         版本更新公告数据（v0.1.0–v0.1.6）
+    releases.test.ts
   storage/
-    database.ts          IndexedDB v3 升级（保留旧题库 / 练习 / 错题）与 store 定义
+    database.ts          IndexedDB v4 升级（保留旧数据并回填已做标记）与 store 定义
     bankRepository.ts   本地题库（存储记录版本 1）
     practiceRepository.ts 练习会话与错题学习记录（记录版本 2，读取时迁移 v1）
     paperRepository.ts  蓝图、试卷与考试提交（记录版本 1）
+    questionMarkRepository.ts 已做标记读写（记录版本 1）
+    settingsRepository.ts 浏览器本地设置（localStorage）
     *.test.ts
   test/
     setup.ts            测试环境（fake-indexeddb、File.arrayBuffer shim）
@@ -128,6 +181,7 @@ tests/e2e/
   import.spec.ts        Chrome 桌面 / 移动视口导入测试
   practice.spec.ts      Chrome 桌面 / 移动视口练习、四种模式、错题本与刷新恢复测试
   paper.spec.ts         Chrome 桌面 / 移动视口蓝图、组卷、考试与刷新恢复测试
+  experience.spec.ts    Chrome 桌面 / 移动视口快捷键、雪花、题库标记、练习排除、版本公告与导入说明测试
 private/                真实题库、转换脚本、规范化 JSON（被忽略，不进入仓库）
 index.html
 vite.config.ts
@@ -140,8 +194,9 @@ package-lock.json
 ## 重要约定与数据边界
 
 - **真实题库不进公开仓库。** 教材习题、老师答案和扫描件只放在 `private/`（已被 `.gitignore` 忽略）或独立私有仓库。Vite 开发服务器通过 `server.fs.deny` 屏蔽 `private/` 和 `*.private.*`；生产构建只包含 `src/` 引用的资源，不读取也不打包 `private/`。
+- **Docker 只托管静态前端。** 镜像的运行阶段只有 Nginx 与 `dist/`；`.dockerignore` 排除 `private/`、`*.private.*`、依赖与构建输出。浏览器数据仍然存在用户浏览器的 IndexedDB 中（按访问源隔离），不是在容器卷里；停止、删除或重建容器不会删除浏览器里的题库和进度，清除站点数据也不会影响原始 JSON。
 - 真实资料已按 [D-008](docs/DECISIONS.md#d-008-真实资料的离线归一化映射) 在本地离线归一化：原选择题按答案拆为单选 / 多选，填空、简答、分析 / 设计 / 案例类统一为 `short_answer` 自评，原类别保留在 `tags`、原题号写入 `source`；没有编造知识点或解析。转换脚本、转换报告和规范化 JSON 仅在 `private/`，已通过导入器与生产构建的浏览器导入验证，未进入仓库或构建产物。
-- 题库与学习记录只保存在当前浏览器：IndexedDB 数据库 `practice-questions-platform`，数据库版本为 3（从 v1/v2 升级会保留原有 store，并新增 `paperBlueprints`、`paperExams`）。`banks` 记录为 `storageVersion: 1`；练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1，v1 会话视为顺序模式）；蓝图与试卷记录为 `storageVersion: 1`。清除站点数据会丢失本地题库、练习进度、错题、蓝图和试卷；原始文件请自行保留。没有账号、后端、云同步或上传。
+- 题库与学习记录只保存在当前浏览器：IndexedDB 数据库 `practice-questions-platform`，数据库版本为 4（从 v1/v2/v3 升级会保留原有 store，并新增 `paperBlueprints`、`paperExams`、`questionMarks`；从 v3 升级时按既有学习记录回填自动“已做过”标记）。`banks` 记录为 `storageVersion: 1`；练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1，v1 会话视为顺序模式）；蓝图、试卷与已做标记记录为 `storageVersion: 1`。快捷键与雪花偏好另存在 localStorage 的 `practice-questions-platform.settings.v1`（键名沿用旧名，内部 schema 为 v2：八个操作各自的空绑定与 `snowEnabled: true` 为默认；旧 v1 的下一题快捷键和雪花偏好会自动迁移并保留）。清除站点数据会丢失本地题库、练习进度、错题、蓝图、试卷、已做标记和设置；原始文件请自行保留。没有账号、后端、云同步或上传。
 - **题目的 `id` 是稳定身份。** 科目按 `subject.id` 识别，题目变化按 `question.id` 对比；练习进度与错题记录也按 `subject.id + question.id` 关联，不用题号下标、题干或数组位置。题库更新时，已被删除的题会从练习会话中移除，仍存在题目的记录保留。
 - 第一版范围（静态 Web、本地存储、无账号 / 后端、多选集合完全一致才得分、简答自评、AI 只生成蓝图）已得到项目所有者确认，记录在[关键决策记录](docs/DECISIONS.md)。新出现的数据 / 范围问题不会在实现中悄悄决定。
 - `docs/examples/` 是原创或纯格式示例；`private/` 内容不用于测试快照或公开构建产物。本片练习页面把文本按 React 文本节点与 `white-space: pre-wrap` 渲染，不解析 HTML，因此不会执行题干、选项、答案或解析中的标签 / 脚本；富文本 Markdown 渲染尚未实现。

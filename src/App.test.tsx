@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
@@ -13,6 +13,14 @@ import {
   listPaperBlueprints,
   listPaperExams,
 } from './storage/paperRepository'
+import { listQuestionMarks, setQuestionMark } from './storage/questionMarkRepository'
+import { loadSettings, saveSettings } from './storage/settingsRepository'
+import {
+  emptyShortcutBindings,
+  type KeyShortcut,
+  type ShortcutBindings,
+} from './domain/keyboard'
+import { RELEASES } from './data/releases'
 
 function deleteBankDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -50,6 +58,34 @@ async function importFile(
 async function findSavedCard(name: string): Promise<HTMLElement> {
   const library = screen.getByRole('region', { name: '本地题库' })
   return within(library).findByRole('article', { name })
+}
+
+function shortcut(
+  key: string,
+  modifiers: Partial<Pick<KeyShortcut, 'ctrl' | 'alt' | 'shift' | 'meta'>> = {},
+): KeyShortcut {
+  return {
+    key,
+    ctrl: false,
+    alt: false,
+    shift: false,
+    meta: false,
+    ...modifiers,
+  }
+}
+
+function allAnswerShortcuts(): ShortcutBindings {
+  return {
+    ...emptyShortcutBindings(),
+    nextQuestion: shortcut('Space'),
+    submitAnswer: shortcut('Enter', { ctrl: true }),
+    optionA: shortcut('a'),
+    optionB: shortcut('b'),
+    optionC: shortcut('c'),
+    optionD: shortcut('d'),
+    trueAnswer: shortcut('t'),
+    falseAnswer: shortcut('f'),
+  }
 }
 
 describe('App import flow', () => {
@@ -869,5 +905,530 @@ describe('App paper center and exam flow', () => {
     expect(examsAfter).toHaveLength(1)
     expect(examsAfter[0]?.examId).not.toBe(firstExam.examId)
     expect(await listPaperBlueprints()).toHaveLength(1)
+  })
+})
+
+describe('App experience improvements', () => {
+  beforeEach(async () => {
+    await deleteBankDatabase()
+  })
+
+  it('turns snow off, records a custom next shortcut and uses it after answering a question', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    expect(document.querySelector('.snowfall')).not.toBeNull()
+    expect(loadSettings().shortcuts.nextQuestion).toBeNull()
+
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await screen.findByRole('heading', { level: 1, name: '选择练习范围' })
+    await user.click(screen.getByRole('button', { name: /开始顺序练习/ }))
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+
+    const firstChoice = screen.getByRole('radio', {
+      name: /是否构建了用户真正需要的产品/,
+    }) as HTMLInputElement
+    await user.click(firstChoice)
+    await user.click(screen.getByRole('button', { name: '设置' }))
+    const dialog = await screen.findByRole('dialog', { name: '设置' })
+    await waitFor(() =>
+      expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(true),
+    )
+    expect(within(dialog).getAllByText('未绑定')).toHaveLength(8)
+
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /显示淡淡的雪花/ }),
+    )
+    expect(document.querySelector('.snowfall')).toBeNull()
+    expect(loadSettings().snowEnabled).toBe(false)
+
+    await user.click(
+      within(dialog).getByRole('button', { name: '录入「下一题」快捷键' }),
+    )
+    await screen.findByText(/请按下想设置的按键/)
+    await user.keyboard(' ')
+    await within(dialog).findByText('空格', { selector: 'kbd' })
+    expect(loadSettings().shortcuts.nextQuestion).toEqual({
+      key: 'Space',
+      ctrl: false,
+      alt: false,
+      shift: false,
+      meta: false,
+    })
+
+    await user.click(within(dialog).getByRole('button', { name: '关闭设置' }))
+    await waitFor(() =>
+      expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(false),
+    )
+    expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull()
+    expect(
+      (
+        screen.getByRole('radio', {
+          name: /是否构建了用户真正需要的产品/,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true)
+    expect(normalizedText(screen.getByText(/当前绑定|下一题快捷键/))).toContain(
+      '空格',
+    )
+
+    await user.click(screen.getByRole('button', { name: '提交答案' }))
+    await screen.findByText(/回答错误。正确答案：A/)
+    await user.keyboard(' ')
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+
+    view.unmount()
+    render(<App />)
+    await findSavedCard('软件测试基础（格式示例）')
+    expect(document.querySelector('.snowfall')).toBeNull()
+    expect(loadSettings().shortcuts.nextQuestion?.key).toBe('Space')
+  })
+
+  it('auto-marks answered questions, lets the bank browser change marks, and excludes done questions unless ignored', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: /开始顺序练习/ }),
+    )
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    await user.click(
+      screen.getByRole('radio', { name: /是否构建了用户真正需要的产品/ }),
+    )
+    await user.click(screen.getByRole('button', { name: '提交答案' }))
+    await screen.findByText(/回答错误。正确答案：A/)
+    expect(await listQuestionMarks()).toEqual([
+      {
+        storageVersion: 1,
+        subjectId: 'demo-software-testing',
+        questionId: 'demo-ch01-001',
+        done: true,
+        source: 'auto',
+        updatedAt: expect.any(String),
+      },
+    ])
+
+    await user.click(screen.getByRole('button', { name: /退出练习/ }))
+    await screen.findByRole('region', { name: '本地题库' })
+    await user.click(screen.getByRole('button', { name: '题库' }))
+    await screen.findByRole('heading', { level: 1, name: '题库浏览' })
+    await screen.findByText(/已标记已做过 1 道/)
+    const questionList = await screen.findByRole('list', { name: '题目列表' })
+    const firstCard = within(questionList)
+      .getByRole('heading', { level: 3, name: /验证（Verification）/ })
+      .closest('li')!
+    const firstCheckbox = within(firstCard).getByRole('checkbox', {
+      name: '已做过',
+    }) as HTMLInputElement
+    expect(firstCheckbox.checked).toBe(true)
+
+    await user.click(within(firstCard).getByText('查看选项、答案与解析'))
+    await within(firstCard).findByText('A. 是否按照需求正确地构建了产品')
+
+    await user.click(firstCheckbox)
+    await screen.findByText(/已标记已做过 0 道/)
+    await waitFor(() =>
+      expect(
+        (
+          within(firstCard).getByRole('checkbox', {
+            name: '已做过',
+          }) as HTMLInputElement
+        ).disabled,
+      ).toBe(false),
+    )
+    expect(
+      (
+        within(firstCard).getByRole('checkbox', {
+          name: '已做过',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false)
+    let marks = await listQuestionMarks()
+    expect(marks[0]).toMatchObject({ done: false, source: 'manual' })
+
+    await user.click(within(firstCard).getByRole('checkbox', { name: '已做过' }))
+    await screen.findByText(/已标记已做过 1 道/)
+    await waitFor(() =>
+      expect(
+        (
+          within(firstCard).getByRole('checkbox', {
+            name: '已做过',
+          }) as HTMLInputElement
+        ).disabled,
+      ).toBe(false),
+    )
+    marks = await listQuestionMarks()
+    expect(marks[0]).toMatchObject({ done: true, source: 'manual' })
+
+    await user.click(screen.getByRole('button', { name: /返回本地题库/ }))
+    await screen.findByRole('region', { name: '本地题库' })
+    await user.click(screen.getByRole('button', { name: '组卷' }))
+    await screen.findByRole('heading', { level: 2, name: '按条件随机组卷' })
+    expect(
+      normalizedText(view.container.querySelector('.paper-done-policy')!),
+    ).toContain('当前共有 1 道题被标记为已做过')
+    let availability = screen.getByText(/当前条件可用/)
+    expect(normalizedText(availability)).toContain('当前条件可用 0 道题')
+    expect(normalizedText(availability)).toContain('已按默认规则排除 1 道已做过的题')
+
+    await user.click(screen.getByRole('button', { name: '生成随机试卷' }))
+    await screen.findByRole('heading', { level: 2, name: '整份试卷未生成' })
+    await screen.findByText(/还缺 1 道/)
+    expect(await listPaperExams()).toHaveLength(0)
+    expect(await listPaperBlueprints()).toHaveLength(0)
+
+    await user.click(
+      screen.getByRole('checkbox', { name: /无视已做标记/ }),
+    )
+    await screen.findByText(/已无视标记：包含 1 道已做过的题/)
+    availability = screen.getByText(/当前条件可用/)
+    expect(normalizedText(availability)).toContain('当前条件可用 1 道题')
+    await user.click(screen.getByRole('button', { name: '生成随机试卷' }))
+    await screen.findByRole('heading', { level: 1, name: '随机小测' })
+    const exam = (await listPaperExams())[0]
+    expect(exam?.sections[0]?.questionIds).toEqual(['demo-ch01-001'])
+    expect((await listQuestionMarks())[0]).toMatchObject({ done: true })
+  })
+
+  it('records answer shortcuts, allows context-shared keys and clears conflicting bindings', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: /开始顺序练习/ }),
+    )
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+
+    await user.click(screen.getByRole('button', { name: '设置' }))
+    const dialog = await screen.findByRole('dialog', { name: '设置' })
+    async function record(label: string, keys: string) {
+      await user.click(
+        within(dialog).getByRole('button', { name: `录入「${label}」快捷键` }),
+      )
+      await screen.findByText(/请按下想设置的按键/)
+      await user.keyboard(keys)
+      await waitFor(() =>
+        expect(screen.queryByText(/请按下想设置的按键/)).toBeNull(),
+      )
+    }
+
+    await record('提交答案', '{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(loadSettings().shortcuts.submitAnswer).toEqual(
+        shortcut('Enter', { ctrl: true }),
+      ),
+    )
+    await record('下一题', '{Control>}{Enter}{/Control}')
+    await waitFor(() => {
+      expect(loadSettings().shortcuts.nextQuestion).toEqual(
+        shortcut('Enter', { ctrl: true }),
+      )
+      expect(loadSettings().shortcuts.submitAnswer).toEqual(
+        shortcut('Enter', { ctrl: true }),
+      )
+    })
+    await record('选项 A', 'a')
+    await waitFor(() =>
+      expect(loadSettings().shortcuts.optionA).toEqual(shortcut('a')),
+    )
+    await record('选择“正确”', 't')
+    await waitFor(() =>
+      expect(loadSettings().shortcuts.trueAnswer).toEqual(shortcut('t')),
+    )
+    await record('选项 C', 't')
+    await waitFor(() => {
+      expect(loadSettings().shortcuts.trueAnswer).toEqual(shortcut('t'))
+      expect(loadSettings().shortcuts.optionC).toEqual(shortcut('t'))
+    })
+    await record('选择“错误”', 't')
+    await waitFor(() => {
+      expect(loadSettings().shortcuts.trueAnswer).toBeNull()
+      expect(loadSettings().shortcuts.falseAnswer).toEqual(shortcut('t'))
+      expect(loadSettings().shortcuts.optionC).toEqual(shortcut('t'))
+    })
+    expect(
+      within(dialog).getByText(/已改绑到「选择“错误”」/),
+    ).toBeTruthy()
+
+    await user.click(within(dialog).getByRole('button', { name: '关闭设置' }))
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    await user.keyboard('a')
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole('radio', {
+            name: /是否按照需求正确地构建了产品/,
+          }) as HTMLInputElement
+        ).checked,
+      ).toBe(true),
+    )
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await screen.findByText('回答正确')
+    expect(loadSettings().shortcuts.trueAnswer).toBeNull()
+  })
+
+  it('uses submit, option and true/false shortcuts in practice, including Ctrl+Enter in the textarea', async () => {
+    saveSettings({
+      storageVersion: 2,
+      shortcuts: allAnswerShortcuts(),
+      snowEnabled: false,
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: /开始顺序练习/ }),
+    )
+
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    await user.keyboard('a')
+    expect(
+      (
+        screen.getByRole('radio', {
+          name: /是否按照需求正确地构建了产品/,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true)
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await screen.findByText('回答正确')
+    await user.keyboard(' ')
+
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+    await user.keyboard('f')
+    expect(
+      (screen.getByRole('radio', { name: /错误/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await screen.findByText('回答正确')
+    await user.keyboard(' ')
+
+    await screen.findByRole('heading', { level: 2, name: /下列哪些属于黑盒测试技术/ })
+    await user.keyboard('c')
+    const optionC = screen.getByRole('checkbox', { name: /判定覆盖/ }) as HTMLInputElement
+    expect(optionC.checked).toBe(true)
+    await user.keyboard('c')
+    expect(optionC.checked).toBe(false)
+    await user.keyboard('a')
+    await user.keyboard('b')
+    await user.keyboard('d')
+    expect(
+      (screen.getByRole('checkbox', { name: /等价类划分/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: /边界值分析/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: /因果图法/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await screen.findByText('回答正确')
+    await user.keyboard(' ')
+
+    await screen.findByRole('heading', { level: 2, name: /简述等价类划分/ })
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    await user.click(textarea)
+    await user.type(textarea, '先划分有效等价类和无效等价类，再分别覆盖。')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await screen.findByRole('heading', { level: 3, name: '对照参考答案' })
+    expect(textarea.disabled).toBe(true)
+  })
+
+  it('uses option A and true/false shortcuts in exam mode before submitting the paper', async () => {
+    saveSettings({
+      storageVersion: 2,
+      shortcuts: allAnswerShortcuts(),
+      snowEnabled: false,
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    await user.click(screen.getByRole('button', { name: '组卷' }))
+    await screen.findByRole('heading', { level: 2, name: '按条件随机组卷' })
+
+    const blueprintTextarea = screen.getByLabelText('粘贴蓝图 JSON') as HTMLTextAreaElement
+    await user.click(blueprintTextarea)
+    await user.paste(JSON.stringify(demoPaper))
+    await user.click(screen.getByRole('button', { name: '校验并保存粘贴的蓝图' }))
+    await screen.findByText(/蓝图「软件测试基础·示例小测」已保存/)
+    const blueprintList = await screen.findByRole('list', {
+      name: '已保存的蓝图列表',
+    })
+    const blueprintCard = within(blueprintList)
+      .getByRole('heading', { level: 3, name: '软件测试基础·示例小测' })
+      .closest('li')!
+    await user.click(within(blueprintCard).getByRole('button', { name: '生成试卷' }))
+    await screen.findByRole('heading', { level: 1, name: '软件测试基础·示例小测' })
+
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    await user.keyboard('a')
+    expect(
+      (
+        screen.getByRole('radio', {
+          name: /是否按照需求正确地构建了产品/,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true)
+    await user.keyboard(' ')
+
+    await screen.findByRole('heading', { level: 2, name: /下列哪些属于黑盒测试技术/ })
+    await user.keyboard('a')
+    await user.keyboard('b')
+    await user.keyboard('d')
+    expect(
+      (screen.getByRole('checkbox', { name: /等价类划分/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: /边界值分析/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: /因果图法/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    await user.keyboard(' ')
+
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+    await user.keyboard('f')
+    expect(
+      (screen.getByRole('radio', { name: '错误' }) as HTMLInputElement).checked,
+    ).toBe(true)
+    await user.keyboard(' ')
+    await screen.findByRole('heading', { level: 2, name: /简述等价类划分的基本思路/ })
+
+    const exam = (await listPaperExams())[0]
+    expect(exam?.submittedAt).toBeUndefined()
+    expect(exam?.answers['demo-ch01-001']?.response).toBe('A')
+    expect(exam?.answers['demo-ch02-001']?.response).toEqual(['A', 'B', 'D'])
+    expect(exam?.answers['demo-ch01-002']?.response).toBe(false)
+  })
+
+  it('excludes done questions in practice setup by default and restores them when ignored', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    await setQuestionMark('demo-software-testing', 'demo-ch01-001', true)
+
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await screen.findByRole('heading', { level: 1, name: '选择练习范围' })
+    expect(
+      await screen.findByRole('button', { name: /开始顺序练习（3 道）/ }),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/本题库已标记 1 道已做过；新练习默认不包含这些题/),
+    ).toBeTruthy()
+    expect(
+      normalizedText(view.container.querySelector('.setup-match__count')!),
+    ).toContain('3 道题匹配当前范围')
+
+    const ignoreToggle = screen.getByRole('checkbox', {
+      name: /无视已做标记/,
+    }) as HTMLInputElement
+    expect(ignoreToggle.checked).toBe(false)
+    await user.click(ignoreToggle)
+    expect(
+      await screen.findByRole('button', { name: /开始顺序练习（4 道）/ }),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/本题库已标记 1 道已做过；当前无视标记/),
+    ).toBeTruthy()
+    expect(
+      normalizedText(view.container.querySelector('.setup-match__count')!),
+    ).toContain('4 道题匹配当前范围')
+
+    await user.click(ignoreToggle)
+    const start = await screen.findByRole('button', { name: /开始顺序练习（3 道）/ })
+    await user.click(start)
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+    const sessions = await listPracticeSessions()
+    expect(sessions[0]?.subjectId).toBe('demo-software-testing')
+    expect(sessions[0]?.questionIds).toEqual([
+      'demo-ch01-002',
+      'demo-ch02-001',
+      'demo-ch02-002',
+    ])
+  })
+
+  it('opens the release announcement and lists versions, dates, features and fixes', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await user.click(screen.getByRole('button', { name: /版本更新公告/ }))
+    await screen.findByRole('heading', { level: 1, name: '版本更新公告' })
+
+    expect(screen.getByText(RELEASES[0]!.version)).toBeTruthy()
+    expect(screen.getByText(RELEASES[RELEASES.length - 1]!.version)).toBeTruthy()
+    expect(screen.getAllByText('2026-12-26').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('heading', { level: 3, name: '新增功能' })).toHaveLength(
+      RELEASES.length,
+    )
+    expect(screen.getAllByRole('heading', { level: 3, name: '修复' })).toHaveLength(
+      RELEASES.length,
+    )
+    expect(screen.getByText(/当前版本是 v0\.1\.6/)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /返回首页/ }))
+    await screen.findByText(/还没有导入题库/)
+  })
+
+  it('explains the JSON import requirements and offers the demo bank for download', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await user.click(screen.getByRole('button', { name: '查看 JSON 格式要求' }))
+    const dialog = await screen.findByRole('dialog', { name: '题库 JSON 格式要求' })
+    const text = normalizedText(dialog)
+    expect(text).toContain('practice-questions-bank')
+    expect(text).toContain('schemaVersion')
+    expect(text).toContain('true_false')
+    expect(text).toContain('short_answer')
+    expect(text).toContain('一个文件描述一个科目')
+    expect(text).toContain('未知字段都会报错')
+
+    const download = within(dialog).getByRole('link', {
+      name: '下载示例题库 JSON',
+    }) as HTMLAnchorElement
+    expect(download.getAttribute('download')).toBe('demo-bank.json')
+    expect(download.getAttribute('href')).toContain('data:application/json')
+
+    expect(dialog.querySelector('.import-guide-code')?.textContent).toContain(
+      '"schemaVersion": 1',
+    )
+    await waitFor(() =>
+      expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(true),
+    )
+    await user.click(within(dialog).getByRole('button', { name: '关闭说明' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '题库 JSON 格式要求' })).toBeNull(),
+    )
+    expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(false)
   })
 })

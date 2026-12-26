@@ -6,12 +6,18 @@ import {
   type FormEvent,
 } from 'react'
 import { BankSummaryCard } from './components/BankSummaryCard'
+import { ChangelogScreen } from './components/ChangelogScreen'
+import { ImportGuideDialog } from './components/ImportGuideDialog'
 import { IssueList } from './components/IssueList'
 import { PaperCenterScreen } from './components/PaperCenterScreen'
 import { PracticeRunner } from './components/PracticeRunner'
 import { PracticeSetup } from './components/PracticeSetup'
+import { QuestionBankScreen } from './components/QuestionBankScreen'
+import { SettingsDialog } from './components/SettingsDialog'
+import { Snowfall } from './components/Snowfall'
 import { UpdatePreview } from './components/UpdatePreview'
 import { WrongBookScreen } from './components/WrongBookScreen'
+import { CURRENT_RELEASE } from './data/releases'
 import { parseBankBytes } from './domain/parseBank'
 import { diffBanks, type BankDiff } from './domain/bankDiff'
 import type { Bank } from './domain/bank'
@@ -36,6 +42,11 @@ import {
   listPracticeSessions,
   savePracticeSession,
 } from './storage/practiceRepository'
+import {
+  loadSettings,
+  saveSettings,
+  type AppSettings,
+} from './storage/settingsRepository'
 
 type ImportOutcome =
   | {
@@ -59,8 +70,10 @@ interface PendingUpdate {
 
 type View =
   | { name: 'home' }
+  | { name: 'changelog' }
   | { name: 'wrongbook' }
   | { name: 'papers' }
+  | { name: 'questions'; subjectId: string }
   | { name: 'setup'; subjectId: string }
   | { name: 'practice'; subjectId: string }
 
@@ -134,6 +147,10 @@ export default function App() {
   const [pendingUpdate, setPendingUpdate] = useState<PendingUpdate | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [storageError, setStorageError] = useState<string | null>(null)
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings())
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsError, setSettingsError] = useState<string | null>(null)
+  const [importGuideOpen, setImportGuideOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -360,6 +377,42 @@ export default function App() {
     scrollToTop()
   }
 
+  function handleOpenQuestions(subjectId?: string) {
+    const target =
+      banks.find((record) => record.subjectId === subjectId) ?? banks[0]
+    if (target === undefined) return
+    resetImportTransientState()
+    setView({ name: 'questions', subjectId: target.subjectId })
+    scrollToTop()
+  }
+
+  function handleOpenSettings() {
+    setSettingsError(null)
+    setSettingsOpen(true)
+  }
+
+  function handleOpenChangelog() {
+    resetImportTransientState()
+    setView({ name: 'changelog' })
+    scrollToTop()
+  }
+  function handleCloseSettings() {
+    setSettingsOpen(false)
+    setSettingsError(null)
+  }
+
+  function handleSettingsChange(next: AppSettings) {
+    setSettings(next)
+    try {
+      saveSettings(next)
+      setSettingsError(null)
+    } catch (error) {
+      setSettingsError(
+        `设置未能保存到本机浏览器：${errorMessage(error, '请稍后重试。')} 本次更改只在当前页面有效。`,
+      )
+    }
+  }
+
   function handleGoHome() {
     setView({ name: 'home' })
     scrollToTop()
@@ -425,7 +478,11 @@ export default function App() {
       ? sessions.find((session) => session.subjectId === view.subjectId)
       : undefined
   const currentScreen =
-    view.name === 'wrongbook'
+    view.name === 'changelog'
+      ? 'changelog'
+      : view.name === 'questions'
+      ? 'questions'
+      : view.name === 'wrongbook'
       ? 'wrongbook'
       : view.name === 'papers'
         ? 'papers'
@@ -442,6 +499,7 @@ export default function App() {
 
   return (
     <div className="page">
+      <Snowfall enabled={settings.snowEnabled} />
       <header className="site-header">
         <div className="shell site-header__inner">
           <div className="brand" aria-label="刷题平台">
@@ -453,21 +511,43 @@ export default function App() {
               <span>本地题库</span>
             </span>
           </div>
-          <span className="slice-pill">
-            {currentScreen === 'home'
-              ? 'v0.1 · 导入与练习'
-              : currentScreen === 'wrongbook'
-                ? '错题本 · 本地记录'
-                : currentScreen === 'papers'
-                  ? '组卷 · 考试模式'
-                : currentScreen === 'setup'
-                  ? '练习 · 选择范围'
-                  : '练习 · 本地进度'}
-          </span>
+          <div className="site-header__tools">
+            <span className="slice-pill">
+              {currentScreen === 'home'
+                ? `${CURRENT_RELEASE.version} · 本地刷题`
+                : currentScreen === 'changelog'
+                  ? '版本更新 · 历次公告'
+                  : currentScreen === 'questions'
+                  ? '题库 · 已做标记'
+                  : currentScreen === 'wrongbook'
+                    ? '错题本 · 本地记录'
+                    : currentScreen === 'papers'
+                      ? '组卷 · 考试模式'
+                      : currentScreen === 'setup'
+                        ? '练习 · 选择范围'
+                        : '练习 · 本地进度'}
+            </span>
+            <button
+              type="button"
+              className="settings-trigger"
+              onClick={handleOpenSettings}
+              aria-haspopup="dialog"
+            >
+              设置
+            </button>
+          </div>
         </div>
       </header>
 
-      {currentScreen === 'wrongbook' ? (
+      {currentScreen === 'changelog' ? (
+        <ChangelogScreen onBack={handleGoHome} />
+      ) : currentScreen === 'questions' ? (
+        <QuestionBankScreen
+          banks={banks}
+          initialSubjectId={view.name === 'questions' ? view.subjectId : ''}
+          onBack={handleGoHome}
+        />
+      ) : currentScreen === 'wrongbook' ? (
         <WrongBookScreen
           banks={banks}
           sessions={sessions}
@@ -475,7 +555,12 @@ export default function App() {
           onStartPractice={handleStartPractice}
         />
       ) : currentScreen === 'papers' ? (
-        <PaperCenterScreen banks={banks} onBack={handleGoHome} />
+        <PaperCenterScreen
+          banks={banks}
+          onBack={handleGoHome}
+          shortcuts={settings.shortcuts}
+          shortcutsEnabled={!settingsOpen}
+        />
       ) : currentScreen === 'setup' && activeRecord !== undefined ? (
         <PracticeSetup
           key={activeRecord.subjectId}
@@ -499,6 +584,8 @@ export default function App() {
             handleStartPractice(activeRecord.subjectId, questionIds, mode)
           }
           onOpenSetup={() => handleOpenSetup(activeRecord.subjectId)}
+          shortcuts={settings.shortcuts}
+          shortcutsEnabled={!settingsOpen}
         />
       ) : (
       <main className="shell">
@@ -511,21 +598,24 @@ export default function App() {
               <em>从自己的题开始。</em>
             </h1>
             <p className="hero__lede">
-              按自己的题库复习，不从别人的题单开始。导入规范化题库 JSON，用四种模式练习、回炉错题，再按条件或试卷蓝图组一份模拟卷。无需账号，也没有后端。
+              按自己的题库复习，不从别人的题单开始。导入规范化题库 JSON，用四种模式练习、回炉错题；做过的题会自动记下，组卷时默认跳过，也能查看题库手动改标记。无需账号，也没有后端。
             </p>
           </div>
 
-          <aside className="hero-note" aria-label="当前切片范围">
-            <p className="hero-note__label">SLICE 04 · 组卷与考试</p>
-            <ul className="hero-note__list">
-              <li>按条件随机组卷</li>
-              <li>导入并保存试卷蓝图</li>
-              <li>考试模式 · 交卷后判分与逐题复盘</li>
-            </ul>
-            <p className="hero-note__next">
-              作答统计、进度导出、应用内 AI 等会在后续切片加入。
-            </p>
-          </aside>
+          <button
+            type="button"
+            className="hero-note hero-note--release"
+            onClick={handleOpenChangelog}
+          >
+            <span className="hero-note__label">VERSION UPDATE / 版本更新公告</span>
+            <span className="hero-release__meta">
+              <span className="hero-release__version">{CURRENT_RELEASE.version}</span>
+              <time dateTime={CURRENT_RELEASE.date}>{CURRENT_RELEASE.date}</time>
+            </span>
+            <span className="hero-release__title">{CURRENT_RELEASE.title}</span>
+            <span className="hero-release__summary">{CURRENT_RELEASE.summary}</span>
+            <span className="hero-release__more">查看历次更新 →</span>
+          </button>
         </section>
 
         <div className="workspace">
@@ -568,6 +658,16 @@ export default function App() {
               <p id="file-hint" className="field-hint">
                 UTF-8 编码 · 仅支持 schemaVersion 1 · 未知字段会报错
               </p>
+              <div className="import-guide-entry">
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setImportGuideOpen(true)}
+                >
+                  查看 JSON 格式要求
+                </button>
+                <span>字段要求、四种题型说明与可下载的示例文件</span>
+              </div>
               {selectedFile !== null ? (
                 <p className="chosen-file" role="status">
                   已选择 <strong>{selectedFile.name}</strong> ·{' '}
@@ -698,6 +798,13 @@ export default function App() {
                     <button
                       type="button"
                       className="small-button"
+                      onClick={() => handleOpenQuestions()}
+                    >
+                      题库
+                    </button>
+                    <button
+                      type="button"
+                      className="small-button"
                       onClick={handleOpenWrongBook}
                     >
                       错题本
@@ -785,6 +892,13 @@ export default function App() {
                               开始练习
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="small-button"
+                            onClick={() => handleOpenQuestions(record.subjectId)}
+                          >
+                            查看题库
+                          </button>
                         </div>
                       </div>
                     </li>
@@ -802,9 +916,20 @@ export default function App() {
       )}
 
       <footer className="site-footer shell">
-        <span>刷题平台 v0.1</span>
+        <span>刷题平台 {CURRENT_RELEASE.version}</span>
         <span>本地优先 · 无账号 · 无后端</span>
       </footer>
+      {settingsOpen ? (
+        <SettingsDialog
+          settings={settings}
+          error={settingsError}
+          onChange={handleSettingsChange}
+          onClose={handleCloseSettings}
+        />
+      ) : null}
+      {importGuideOpen ? (
+        <ImportGuideDialog onClose={() => setImportGuideOpen(false)} />
+      ) : null}
     </div>
   )
 }

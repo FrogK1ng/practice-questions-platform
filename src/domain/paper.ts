@@ -153,7 +153,13 @@ function chooseRandom<T>(items: readonly T[], count: number, random: () => numbe
 export function generatePaperExam(
   blueprint: PaperBlueprint,
   bank: Bank,
-  options: { examId: string; now?: string; newSeed?: () => number },
+  options: {
+    examId: string
+    now?: string
+    newSeed?: () => number
+    /** Question ids temporarily unavailable to the draw (e.g. already done). */
+    excludedQuestionIds?: Iterable<string>
+  },
 ): PaperGenerationResult {
   const validated = validatePaperBlueprint(blueprint)
   if (!validated.ok) return { ok: false, errors: validated.errors }
@@ -169,6 +175,7 @@ export function generatePaperExam(
     throw new Error('Paper blueprint seed must be a safe integer.')
   }
   const random = createSeededRandom(seed)
+  const excluded = new Set(options.excludedQuestionIds ?? [])
   const used = new Set<string>()
   const generatedSections: PaperExamSection[] = []
   let totalCents = 0
@@ -179,6 +186,7 @@ export function generatePaperExam(
       chapterIds: section.filters.chapterIds ?? [],
       knowledgePointIds: section.filters.knowledgePointIds ?? [],
     }).filter((question) => {
+      if (excluded.has(question.id)) return false
       if (used.has(question.id)) return false
       const difficulty = section.filters.difficulty
       if (difficulty === undefined) return true

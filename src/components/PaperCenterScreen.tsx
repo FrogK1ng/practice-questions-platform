@@ -19,6 +19,7 @@ import {
   type PaperBlueprint,
   type PaperSectionOrder,
 } from '../domain/blueprint'
+import type { ShortcutBindings } from '../domain/keyboard'
 import {
   blueprintQuestionCount,
   blueprintTotalPoints,
@@ -32,6 +33,10 @@ import {
   getKnowledgePointGroups,
   getMatchingQuestions,
 } from '../domain/practice'
+import {
+  doneQuestionIds,
+  type QuestionMarkRecord,
+} from '../domain/questionMarks'
 import type { ValidationIssue } from '../domain/validateBank'
 import type { StoredBank } from '../storage/bankRepository'
 import {
@@ -43,17 +48,21 @@ import {
   type PaperBlueprintOrigin,
   type StoredPaperBlueprint,
 } from '../storage/paperRepository'
+import { listQuestionMarks } from '../storage/questionMarkRepository'
 import { IssueList } from './IssueList'
 import { PaperExamRunner } from './PaperExamRunner'
 
 interface PaperCenterScreenProps {
   banks: StoredBank[]
   onBack: () => void
+  shortcuts: ShortcutBindings
+  shortcutsEnabled: boolean
 }
 
 interface CenterData {
   blueprints: StoredPaperBlueprint[]
   exams: PaperExam[]
+  marks: QuestionMarkRecord[]
 }
 
 interface QuickState {
@@ -141,6 +150,8 @@ function parsePositiveInteger(value: string): number | null {
 export function PaperCenterScreen({
   banks,
   onBack,
+  shortcuts,
+  shortcutsEnabled,
 }: PaperCenterScreenProps) {
   const [data, setData] = useState<CenterData | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
@@ -157,14 +168,15 @@ export function PaperCenterScreen({
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importIssues, setImportIssues] = useState<ValidationIssue[] | null>(null)
   const [importBusy, setImportBusy] = useState(false)
+  const [ignoreDoneMark, setIgnoreDoneMark] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let active = true
-    Promise.all([listPaperBlueprints(), listPaperExams()])
-      .then(([blueprints, exams]) => {
+    Promise.all([listPaperBlueprints(), listPaperExams(), listQuestionMarks()])
+      .then(([blueprints, exams, marks]) => {
         if (!active) return
-        setData({ blueprints, exams })
+        setData({ blueprints, exams, marks })
         setLoadError(null)
       })
       .catch((error: unknown) => {
@@ -189,8 +201,29 @@ export function PaperCenterScreen({
     chapterIds: quick.chapterIds,
     knowledgePointIds: quick.knowledgePointIds,
   }
-  const quickAvailable =
-    quickBank === undefined ? 0 : getMatchingQuestions(quickBank, quickFilters).length
+  const quickMatched =
+    quickBank === undefined ? [] : getMatchingQuestions(quickBank, quickFilters)
+  const quickDoneIds = doneQuestionIds(
+    data?.marks ?? [],
+    quickBankRecord?.subjectId ?? '',
+  )
+  const quickDoneMatched = quickMatched.filter((question) =>
+    quickDoneIds.has(question.id),
+  ).length
+  const quickAvailable = ignoreDoneMark
+    ? quickMatched.length
+    : quickMatched.length - quickDoneMatched
+  const markedDoneTotal =
+    data === null
+      ? 0
+      : banks.reduce((total, bankRecord) => {
+          const done = doneQuestionIds(data.marks, bankRecord.subjectId)
+          return (
+            total +
+            bankRecord.bank.questions.filter((question) => done.has(question.id))
+              .length
+          )
+        }, 0)
   const quickCountPreview = parsePositiveInteger(quick.count) ?? 0
   const pendingExam =
     pendingGenerate === null
@@ -233,6 +266,13 @@ export function PaperCenterScreen({
     setPendingGenerate(null)
   }
 
+  function handleIgnoreDoneChange(checked: boolean) {
+    setIgnoreDoneMark(checked)
+    setGenerationIssues([])
+    setPendingGenerate(null)
+    setQuickError(null)
+  }
+
   function handleExamExit() {
     setExam(null)
     setRefreshToken((value) => value + 1)
@@ -265,6 +305,8 @@ export function PaperCenterScreen({
         bank={bankRecord.bank}
         exam={exam}
         onExit={handleExamExit}
+        shortcuts={shortcuts}
+        shortcutsEnabled={shortcutsEnabled}
       />
     )
   }
@@ -436,8 +478,14 @@ export function PaperCenterScreen({
     setGenerationIssues([])
     setPendingGenerate(null)
     try {
+      const excludedQuestionIds = ignoreDoneMark
+        ? undefined
+        : [...doneQuestionIds(data?.marks ?? [], blueprint.bankId)]
       const generated = generatePaperExam(blueprint, bankRecord.bank, {
         examId: newExamId(),
+        ...(excludedQuestionIds === undefined
+          ? {}
+          : { excludedQuestionIds }),
       })
       if (!generated.ok) {
         setGenerationIssues(generated.errors)
@@ -652,13 +700,18 @@ export function PaperCenterScreen({
             共有 {generationIssues.length} 个问题。没有保存半份试卷，当前已有试卷与进度保持不变。
           </p>
           <IssueList issues={generationIssues} />
+          {!ignoreDoneMark && markedDoneTotal > 0 ? (
+            <p className="field-hint">
+              如果题量不足是因为排除了已做标记，可勾选下方“无视已做标记”后重新生成。
+            </p>
+          ) : null}
         </section>
       ) : null}
 
       {data === null ? (
         loadError === null ? (
           <p className="loading-line" role="status">
-            正在读取已保存的蓝图与试卷…
+            正在读取已保存的蓝图、试卷与已做标记…
           </p>
         ) : null
       ) : banks.length === 0 ? (
@@ -673,6 +726,34 @@ export function PaperCenterScreen({
         </section>
       ) : (
         <>
+          <section className="panel paper-section paper-done-policy" aria-labelledby="paper-done-policy-title">
+            <div className="paper-done-policy__body">
+              <div>
+                <p className="kicker">QUESTION MARKS / 抽题范围</p>
+                <h2 id="paper-done-policy-title">已做题目与组卷</h2>
+                <p className="paper-section__hint">
+                  {markedDoneTotal === 0
+                    ? '当前题库还没有已做标记。在题库中手动标记或作答提交后，题目会自动记为已做过；组卷默认不抽已做过的题。'
+                    : ignoreDoneMark
+                      ? `当前无视已做标记：本次组卷会把已标记的 ${markedDoneTotal} 道已做题目也纳入抽题。`
+                      : `当前共有 ${markedDoneTotal} 道题被标记为已做过；随机组卷和已保存蓝图都会默认排除它们。`}
+                </p>
+              </div>
+              <label className="paper-ignore-toggle">
+                <input
+                  type="checkbox"
+                  checked={ignoreDoneMark}
+                  disabled={generating}
+                  onChange={(event) => handleIgnoreDoneChange(event.target.checked)}
+                />
+                <span>
+                  <strong>无视已做标记</strong>
+                  <small>让已做过的题也参与抽题；只影响本次组卷，不会修改标记。</small>
+                </span>
+              </label>
+            </div>
+          </section>
+
           {data.exams.length > 0 ? (
             <section className="panel paper-section" aria-labelledby="current-exams-title">
               <div className="paper-section__head">
@@ -957,6 +1038,11 @@ export function PaperCenterScreen({
               <p className="quick-availability" aria-live="polite">
                 当前条件可用 <strong>{quickAvailable}</strong> 道题；本次需要{' '}
                 <strong>{quickCountPreview}</strong> 道。
+                {quickDoneMatched > 0
+                  ? ignoreDoneMark
+                    ? ` 已无视标记：包含 ${quickDoneMatched} 道已做过的题。`
+                    : ` 已按默认规则排除 ${quickDoneMatched} 道已做过的题。`
+                  : ''}
                 {quickCountPreview > quickAvailable
                   ? ' 题量不足时整卷不会生成，并会报告缺口。'
                   : quickAvailable > 0
@@ -1081,6 +1167,16 @@ export function PaperCenterScreen({
                     (candidate) => candidate.subjectId === blueprint.bankId,
                   )
                   const bankName = bankRecord?.bank.subject.name ?? `${blueprint.bankId}（未导入）`
+                  const bankDoneIds =
+                    bankRecord === undefined
+                      ? new Set<string>()
+                      : doneQuestionIds(data.marks, bankRecord.subjectId)
+                  const doneInBank =
+                    bankRecord === undefined
+                      ? 0
+                      : bankRecord.bank.questions.filter((question) =>
+                          bankDoneIds.has(question.id),
+                        ).length
                   return (
                     <li className="blueprint-card" key={record.localId}>
                       <div className="blueprint-card__body">
@@ -1095,6 +1191,13 @@ export function PaperCenterScreen({
                           </span>
                           {blueprint.timeLimitMinutes !== undefined ? (
                             <span>建议 {blueprint.timeLimitMinutes} 分钟</span>
+                          ) : null}
+                          {doneInBank > 0 ? (
+                            <span>
+                              {ignoreDoneMark
+                                ? `已做 ${doneInBank} 道 · 当前无视标记`
+                                : `已做 ${doneInBank} 道 · 默认排除`}
+                            </span>
                           ) : null}
                         </div>
                         <h3>{blueprint.title}</h3>

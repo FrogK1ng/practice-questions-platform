@@ -9,10 +9,12 @@ import {
 import {
   LEARNING_RECORD_STORE_NAME,
   PRACTICE_SESSION_STORE_NAME,
+  QUESTION_MARK_STORE_NAME,
   openAppDatabase,
   requestToPromise,
   transactionDone,
 } from './database'
+import { markQuestionDoneInTransaction } from './questionMarkRepository'
 
 export const LEARNING_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -237,12 +239,17 @@ export async function savePracticeAnswer(
   const database = await openAppDatabase()
   try {
     const transaction = database.transaction(
-      [PRACTICE_SESSION_STORE_NAME, LEARNING_RECORD_STORE_NAME],
+      [
+        PRACTICE_SESSION_STORE_NAME,
+        LEARNING_RECORD_STORE_NAME,
+        QUESTION_MARK_STORE_NAME,
+      ],
       'readwrite',
     )
     const done = transactionDone(transaction)
     const sessionStore = transaction.objectStore(PRACTICE_SESSION_STORE_NAME)
     const learningStore = transaction.objectStore(LEARNING_RECORD_STORE_NAME)
+    const markStore = transaction.objectStore(QUESTION_MARK_STORE_NAME)
 
     const existingRequest = learningStore.get([
       session.subjectId,
@@ -264,6 +271,12 @@ export async function savePracticeAnswer(
 
     sessionStore.put(session)
     learningStore.put(record)
+    await markQuestionDoneInTransaction(
+      markStore,
+      session.subjectId,
+      questionId,
+      new Date().toISOString(),
+    )
     await done
     return record
   } finally {

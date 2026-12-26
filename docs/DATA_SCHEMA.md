@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | v0.1 草案 |
-| 更新日期 | 2026-12-25 |
+| 版本 | v0.1.6 |
+| 更新日期 | 2026-12-26 |
 | 覆盖范围 | 题库包导入格式（`schemaVersion: 1`）、试卷蓝图格式（`schemaVersion: 1`） |
 
 本文定义两类可交换数据：**题库包**和**试卷蓝图**。浏览器内部保存的答题进度、错题本、当前练习会话不在这两类文件中，见第 4 节。完整可运行示例：
@@ -150,6 +150,7 @@
 
 ### 2.7 导入、更新与删除
 
+- 首页导入区提供“查看 JSON 格式要求”弹窗，是本文档核心导入要求（文件、顶层、科目 / 章节 / 知识点、题目及四种题型、错误定位）的应用内速查版，并可下载 `docs/examples/demo-bank.json`。如速查文案与本文档或校验器不一致，以本文档与校验器为准。
 - 校验是整文件、原子的：有任何错误就整份拒绝，并返回每条错误的题目 id / 字段路径；不要导入半份。
 - `subject.id` 相同视为同一科目的更新。导入前展示科目名、各题型数量以及新增 / 删除题数，用户确认后再替换题库内容；不得静默覆盖。
 - 更新时，被删除题目对应的错题 / 进度保留在本地，但不再参与练习；若后续重新导入同一 `subject.id` 的题库包且该题目 id 再次出现，记录恢复显示。不要因为更新题库而清空全部进度。
@@ -244,11 +245,14 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 
 - 题库包导入后的副本与导入元数据；
 - 每道题的作答记录、最近结果、是否仍在错题本、简答题自评、手动已掌握 / 移出状态；
+- 每道题的“已做过”标记与标记来源（自动作答 / 手动切换）、快捷键与雪花外观偏好；
 - 当前练习会话、练习模式与断点；
 - 已保存的试卷蓝图、当前试卷实例（含抽题结果、答案、交卷与简答题自评）；
 - 多次考试历史、答题历史归档等目前尚未实现。
 
-当前实现使用 IndexedDB 数据库 `practice-questions-platform`（**数据库版本 3**；v1→v2、v2→v3 的升级保留已有 store 与数据，v3 新增 `paperBlueprints`、`paperExams`）。`banks` 记录仍为 `storageVersion: 1`；`practiceSessions` 与 `learningRecords` 为 `storageVersion: 2`；蓝图与试卷记录为 `storageVersion: 1`。读取旧版本 1 的会话 / 学习记录时会自动迁移并写回：v1 会话补 `mode: 'sequential'`，v1 学习记录补上新字段。
+当前实现使用 IndexedDB 数据库 `practice-questions-platform`（**数据库版本 4**；v1→v2、v2→v3、v3→v4 的升级保留已有 store 与数据，v3 新增 `paperBlueprints`、`paperExams`，v4 新增 `questionMarks` 并从既有学习记录回填自动已做标记）。`banks` 记录仍为 `storageVersion: 1`；`practiceSessions` 与 `learningRecords` 为 `storageVersion: 2`；蓝图、试卷与已做标记记录为 `storageVersion: 1`。读取旧版本 1 的会话 / 学习记录时会自动迁移并写回：v1 会话补 `mode: 'sequential'`，v1 学习记录补上新字段。快捷键与雪花偏好不属于 IndexedDB，见 4.8。
+
+本地 Docker Desktop 部署只提供静态页面，不新增 store、数据卷或服务端存储；数据仍只存在用户浏览器的 IndexedDB 中，并遵循同源隔离（协议 + 主机名 + 端口必须一致）。`http://127.0.0.1:8088/`、`http://127.0.0.1:4173/` 与 `http://localhost:5173/` 各自独立；换浏览器配置、换地址或使用无痕窗口都看不到之前的数据，也不会自动导入题库。
 
 ### 4.1 `banks`
 
@@ -276,6 +280,7 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 - 启动时若题库已更新（按 `subject.id` 重新导入）：`practiceSessions.questionIds` 中不再存在的题目及其 `answers` 会被移除，`currentIndex` 调整到仍然有效的题目；没有剩余题目的会话被删除。
 - 仍存在题目的已答记录与自评保留；`learningRecords` 不会被重新导入清空（被删除题目的记录也保留，便于以后恢复或清理）。
 - 当前试卷不自动改写：若题库更新导致 `paperExams` 引用的题目不存在，组卷中心会把它标记为无法继续，要求重新生成一份试卷（生成同科新卷会替换旧试卷）。
+- `questionMarks` 不会随重新导入被清空；只把仍存在于当前题库中的 id 用于题库统计 / 组卷排除，已删除题目的旧标记保留以便恢复。
 - 这些运行时数据只在当前浏览器。尚未提供备份导出 / 导入；以后提供时必须重新校验并定义版本迁移策略，不得把学习数据上传或静默提交到仓库。
 - 题目答案在前端可见是即时判分的必然结果；这是个人练习工具，不是安全考试系统。
 
@@ -294,6 +299,23 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 - 交卷时在同一个 IndexedDB 事务中写入 `submittedAt`、锁定答案并回写已作答客观题的 `learningRecords`；随后简答题自评也通过同一事务更新试卷与学习记录。没有作答的题按 0 分计，不写入错题记录。
 - 成绩由程序实时计算：客观题完全正确得该题满分，否则 0 分；简答题由用户对照参考答案自评，“会”得该题满分，“模糊 / 不会”得 0 分。只要仍有已作答简答题未自评，界面只显示“当前得分”并给出待自评数量；全部自评后才显示“最终得分”。未作答简答题不参与自评。
 - `timeLimitMinutes` 在本版只作为“建议时长”显示，**不强制倒计时或自动交卷**（留待后续版本）。蓝图省略 `seed` 时会在生成时产生新种子并记录在 `seed`；同一份试卷刷新续答不会重新抽题。
+
+### 4.7 `questionMarks`
+
+- `keyPath: ['subjectId', 'questionId']`；按稳定题目 id 记录“已做过”，与错题本 / `learningRecords` 相互独立（标记或解除标记不会改写错题、正确次数等）。
+- 字段：`storageVersion: 1`、`subjectId`、`questionId`、`done`（boolean）、`source`（`auto` / `manual`）、`updatedAt`。
+- 自动标记：练习中客观题答案提交并形成学习记录时、简答题完成自评后；考试交卷时已作答的客观题、考试后完成自评的简答题。未作答不标记，练习简答题仅提交文字但尚未自评时也不标记。自动写入与对应的 session / learningRecords（或 exam / learningRecords）处于同一个 IndexedDB 事务，`done` 已为 `true` 的旧记录不重复写入、不覆盖来源。
+- 手动切换：题库浏览页的“已做过”复选框。显式解除时保存 `done: false, source: 'manual'`（不删除记录），从而不会让旧自动记录重新出现；以后再作答可再次自动改为 `done: true`。手动标记来源为 `manual`。
+- v3→v4 升级时，对每条已有 `learningRecords` 记录回填一条 `{ done: true, source: 'auto', updatedAt: lastAnsweredAt }`（缺失时间用迁移时刻），只填补新增 store，不删除旧数据。
+- 组卷与练习范围排除：随机组卷和已保存蓝图在抽题前，可把该科目 `done: true` 的 id 作为 `excludedQuestionIds` 传入生成器；默认传入，组卷页“无视已做标记”时不传。排除发生在候选筛选阶段，因此可能触发整卷 `SECTION_SHORTAGE`。练习范围页则读取该科目的 `questionMarks`，在未勾选“无视已做标记”时用 `done: false` 的当前题库题目计算分面计数与候选题，默认不包含已做题目；该开关只影响当前页面、不写入数据库。两处开关都不修改标记，也不改写已保存的会话或已生成的试卷；`paperExams` 不受后续标记变化影响。
+
+### 4.8 设置（localStorage）
+
+- 键：`practice-questions-platform.settings.v1`（沿用旧键名）；当前值：`{ storageVersion: 2, shortcuts: ShortcutBindings, snowEnabled: boolean }`。
+- `ShortcutBindings` 固定包含八个动作，每项为 `KeyShortcut | null`：`nextQuestion`（下一题）、`submitAnswer`（提交答案）、`optionA`、`optionB`、`optionC`、`optionD`（选择题选项，按选项 id 的字母优先，缺失时按第一个至第四个选项位置回退）、`trueAnswer`（判断“正确”）、`falseAnswer`（判断“错误”）。默认八项全部为 `null`，`snowEnabled: true`。
+- `KeyShortcut`：`{ key: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }`。`key` 为规范化后的 `KeyboardEvent.key`（字符小写、空格为 `Space`）；修饰键单独不能作为绑定，`Tab` 和 `Esc` 不参与绑定。
+- 同一组合键可在**不会同时启用**的动作间共用：`nextQuestion` ↔ `submitAnswer`（练习未提交时只有提交可用、提交后只有下一题可用；考试没有单题提交），以及任意选择题选项（`optionA`–`optionD`）↔ 任意判断题动作（`trueAnswer` / `falseAnswer`，题型互斥）。会同时可用的操作仍视为冲突，例如选项 A 与选项 B、正确与错误、提交答案与选项 A、下一题与选项 A（考试作答时下一题与选项都可能可用）。设置弹窗录入冲突键时会把冲突的原动作改为 `null` 并提示；可共用的绑定则保留。`isShortcutBindings` 用同一规则校验；冲突的同键绑定、缺字段、未知版本、键对象形状错误或损坏值视为无效并回退默认值。
+- 迁移：旧 v1 值 `{ storageVersion: 1, nextQuestionShortcut: KeyShortcut | null, snowEnabled: boolean }` 在读取时自动迁移为 v2，保留 `nextQuestionShortcut` 到 `shortcuts.nextQuestion` 和原 `snowEnabled`，其余七个快捷键为 `null`；下次保存写回 v2。该 schema 只是浏览器偏好，不影响 IndexedDB 的题库与学习数据。
 
 ## 5. 版本与兼容
 

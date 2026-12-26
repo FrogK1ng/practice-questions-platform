@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   QUESTION_TYPE_LABELS,
+  isSelfAssessedQuestion,
   type Bank,
   type Question,
 } from '../domain/bank'
@@ -150,7 +151,7 @@ function questionSection(exam: PaperExam, questionId: string): PaperExamSection 
 }
 
 function examTip(question: Question): string {
-  if (question.type === 'short_answer') {
+  if (isSelfAssessedQuestion(question)) {
     return '先写下你的答案；交卷后才会显示参考答案并完成自评。作答会实时保存在本机。'
   }
   return '先选你的答案；考试模式下交卷前不会显示对错或解析，交卷后统一反馈。'
@@ -429,7 +430,7 @@ export function PaperExamRunner({
       setExam(assessed.exam)
     } catch (cause) {
       setError(
-        `保存简答题自评失败：${errorText(cause, '请稍后重试。')} 自评尚未保存，请重试。`,
+        `保存参考答案自评失败：${errorText(cause, '请稍后重试。')} 自评尚未保存，请重试。`,
       )
     } finally {
       setSavingAssessmentId(null)
@@ -498,7 +499,7 @@ export function PaperExamRunner({
               {unansweredInExam > 0
                 ? `还有 ${unansweredInExam} 道未作答，未作答题按 0 分计。`
                 : '所有题目均已作答。'}
-              交卷后会锁定答案并统一显示判分与解析；如有简答题，还需要在结果页对照参考答案完成自评。
+              交卷后会锁定答案并统一显示判分与解析；如有简答题或填空题，还需要在结果页对照参考答案完成自评。
             </p>
             <div className="action-row">
               <button
@@ -549,7 +550,7 @@ export function PaperExamRunner({
           </h2>
           <p className="question-tip">{examTip(currentQuestion)}</p>
 
-          {currentQuestion.type === 'short_answer' ? (
+          {isSelfAssessedQuestion(currentQuestion) ? (
             <div className="short-answer-field">
               <label className="short-answer-label" htmlFor={shortAnswerId}>
                 你的答案（交卷前可修改）
@@ -691,7 +692,7 @@ export function PaperExamRunner({
           <div>
             <h2 id="exam-score-title">考试成绩</h2>
             <p className="summary-total">
-              客观题自动判分；简答题自评“会”得满分，“模糊 / 不会”得 0 分。
+              客观题自动判分；简答题、填空题自评“会”得满分，“模糊 / 不会”得 0 分。
             </p>
           </div>
           <span className="summary-stamp">
@@ -705,7 +706,7 @@ export function PaperExamRunner({
         </p>
         <p className="exam-score-note">
           {summary.pendingSelfAssessment > 0
-            ? `还有 ${summary.pendingSelfAssessment} 道简答题待自评；全部自评后显示最终得分。`
+            ? `还有 ${summary.pendingSelfAssessment} 道题待自评；全部自评后显示最终得分。`
             : '成绩已完整。'}
           {summary.unanswered > 0
             ? ` 未作答 ${summary.unanswered} 题，按 0 分计。`
@@ -726,19 +727,19 @@ export function PaperExamRunner({
             <dd>{summary.unanswered}</dd>
           </div>
           <div>
-            <dt>简答自评 · 会</dt>
+            <dt>参考自评 · 会</dt>
             <dd>{summary.selfKnown}</dd>
           </div>
           <div>
-            <dt>简答自评 · 模糊</dt>
+            <dt>参考自评 · 模糊</dt>
             <dd>{summary.selfFuzzy}</dd>
           </div>
           <div>
-            <dt>简答自评 · 不会</dt>
+            <dt>参考自评 · 不会</dt>
             <dd>{summary.selfUnknown}</dd>
           </div>
           <div className={summary.pendingSelfAssessment > 0 ? 'summary-grid__review' : ''}>
-            <dt>简答待自评</dt>
+            <dt>待自评题数</dt>
             <dd>{summary.pendingSelfAssessment}</dd>
           </div>
         </dl>
@@ -929,7 +930,7 @@ export function PaperExamRunner({
                 <div
                   className="self-assessment__buttons"
                   role="group"
-                  aria-label="简答题自评"
+                  aria-label={`${QUESTION_TYPE_LABELS[currentQuestion.type]}自评`}
                 >
                   {SELF_ASSESSMENTS.map((item) => (
                     <button
@@ -969,7 +970,7 @@ export function PaperExamRunner({
           ← 上一题
         </button>
         <p className="question-nav__hint">
-          逐题复盘 · 简答题自评会同步更新成绩与错题本记录。
+          逐题复盘 · 参考答案自评会同步更新成绩与错题本记录。
           {nextShortcutLabel !== null ? (
             <>
               {' '}

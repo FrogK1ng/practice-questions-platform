@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url'
 const demoBankPath = fileURLToPath(
   new URL('../../docs/examples/demo-bank.json', import.meta.url),
 )
+const demoBankV2Path = fileURLToPath(
+  new URL('../../docs/examples/demo-bank-v2.json', import.meta.url),
+)
 const demoPaperPath = fileURLToPath(
   new URL('../../docs/examples/demo-paper.json', import.meta.url),
 )
@@ -292,6 +295,45 @@ test('context-exclusive actions can share a shortcut key', async ({ page }) => {
   await expect(page.getByText(/回答错误。正确答案：错误/)).toBeVisible()
 })
 
+test('fill-in-the-blank questions can be filtered and practiced separately', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('题库 JSON 文件', { exact: true }).setInputFiles(demoBankV2Path)
+  await page.getByRole('button', { name: '校验并导入' }).click()
+  const imported = page.getByRole('region', { name: '导入成功，题库已保存' })
+  await expect(imported).toBeVisible()
+  await expect(imported.locator('[data-type="fill_blank"]')).toContainText('1道')
+
+  const savedCard = page
+    .locator('.saved-item')
+    .filter({ hasText: '软件测试基础（格式示例）' })
+  await savedCard.getByRole('button', { name: '开始练习' }).click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: '选择练习范围' }),
+  ).toBeVisible()
+  const fillFilter = page.getByRole('checkbox', { name: /填空题\s*1 道/ })
+  await fillFilter.check()
+  await expect(page.locator('.setup-match__count')).toContainText('1 道题匹配当前范围')
+  await expect(
+    page.getByRole('checkbox', { name: /简答题\s*1 道/ }),
+  ).not.toBeChecked()
+  await expectNoHorizontalOverflow(page)
+
+  await page.getByRole('button', { name: /开始顺序练习（1 道）/ }).click()
+  await expect(page.locator('h2.question-stem')).toContainText('按照等价类划分')
+  await expect(page.locator('.question-meta')).toContainText('填空题')
+  await page.getByLabel('你的答案', { exact: true }).fill('等价类')
+  await page.getByRole('button', { name: '提交并查看参考答案' }).click()
+  await expect(
+    page.getByRole('heading', { level: 3, name: '对照参考答案', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('group', { name: '填空题自评' })).toBeVisible()
+  await page.getByRole('button', { name: '会', exact: true }).click()
+  await expect(page.getByText(/已自评：会/)).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+})
+
 test('practice setup excludes done questions by default and supports ignoring marks', async ({
   page,
 }) => {
@@ -341,19 +383,19 @@ test('homepage announcement opens the version history with dates, versions, feat
   await page.goto('/')
   const announcement = page.getByRole('button', { name: /版本更新公告/ })
   await expect(announcement).toBeVisible()
-  await expect(announcement).toContainText('v0.1.6')
+  await expect(announcement).toContainText('v0.1.7')
   await announcement.click()
   await expect(
     page.getByRole('heading', { level: 1, name: '版本更新公告' }),
   ).toBeVisible()
   const releases = page.locator('.release-note')
-  await expect(releases).toHaveCount(7)
-  await expect(releases.first()).toContainText('v0.1.6')
+  await expect(releases).toHaveCount(8)
+  await expect(releases.first()).toContainText('v0.1.7')
   await expect(releases.first()).toContainText('2026-12-26')
   await expect(releases.last()).toContainText('v0.1.0')
   await expect(releases.last()).toContainText('2026-12-25')
-  await expect(page.getByRole('heading', { level: 3, name: '新增功能' })).toHaveCount(7)
-  await expect(page.getByRole('heading', { level: 3, name: '修复' })).toHaveCount(7)
+  await expect(page.getByRole('heading', { level: 3, name: '新增功能' })).toHaveCount(8)
+  await expect(page.getByRole('heading', { level: 3, name: '修复' })).toHaveCount(8)
   await expectNoHorizontalOverflow(page)
   await page.getByRole('button', { name: /返回首页/ }).click()
   await expect(page.getByRole('button', { name: /版本更新公告/ })).toBeVisible()
@@ -369,10 +411,11 @@ test('homepage import guide explains JSON requirements and offers the demo file'
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('practice-questions-bank')
   await expect(dialog).toContainText('true_false')
+  await expect(dialog).toContainText('fill_blank')
   await expect(dialog).toContainText('未知字段都会报错')
   await expect(dialog.getByRole('link', { name: '下载示例题库 JSON' })).toHaveAttribute(
     'download',
-    'demo-bank.json',
+    'demo-bank-v2.json',
   )
   await dialog.getByText('查看示例 JSON').click()
   await expect(dialog.locator('.import-guide-code')).toContainText(

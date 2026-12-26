@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
 import demoPaper from '../docs/examples/demo-paper.json'
-import { cloneDemoBank } from './test/demoFixture'
+import { cloneDemoBank, cloneDemoV2Bank } from './test/demoFixture'
 import { BANK_DB_NAME, listStoredBanks } from './storage/bankRepository'
 import {
   listLearningRecords,
@@ -315,9 +315,9 @@ describe('App practice flow', () => {
     const summaryPanel = screen.getByRole('region', { name: '作答统计' })
     expect(statValue(summaryPanel, '客观题答对')).toBe('1')
     expect(statValue(summaryPanel, '客观题答错')).toBe('2')
-    expect(statValue(summaryPanel, '简答自评 · 会')).toBe('0')
-    expect(statValue(summaryPanel, '简答自评 · 模糊')).toBe('1')
-    expect(statValue(summaryPanel, '简答自评 · 不会')).toBe('0')
+    expect(statValue(summaryPanel, '参考自评 · 会')).toBe('0')
+    expect(statValue(summaryPanel, '参考自评 · 模糊')).toBe('1')
+    expect(statValue(summaryPanel, '参考自评 · 不会')).toBe('0')
     expect(statValue(summaryPanel, '需要复习')).toBe('3')
     expect(
       within(summaryPanel).getByRole('button', { name: '只重做错题（3 道）' }),
@@ -786,10 +786,10 @@ describe('App paper center and exam flow', () => {
     expect(statValue(scorePanel, '客观题答对')).toBe('1')
     expect(statValue(scorePanel, '客观题答错')).toBe('2')
     expect(statValue(scorePanel, '未作答')).toBe('0')
-    expect(statValue(scorePanel, '简答自评 · 会')).toBe('0')
-    expect(statValue(scorePanel, '简答自评 · 模糊')).toBe('0')
-    expect(statValue(scorePanel, '简答自评 · 不会')).toBe('0')
-    expect(statValue(scorePanel, '简答待自评')).toBe('1')
+    expect(statValue(scorePanel, '参考自评 · 会')).toBe('0')
+    expect(statValue(scorePanel, '参考自评 · 模糊')).toBe('0')
+    expect(statValue(scorePanel, '参考自评 · 不会')).toBe('0')
+    expect(statValue(scorePanel, '待自评题数')).toBe('1')
     let scoreLine = screen.getByText('当前得分').closest('p')!
     expect(normalizedText(scoreLine)).toContain('2 / 12 分')
 
@@ -807,8 +807,8 @@ describe('App paper center and exam flow', () => {
     await screen.findByText(/把输入域划分为若干个互不相交的等价类/)
     await user.click(screen.getByRole('button', { name: '模糊' }))
     await screen.findByText(/已自评：模糊/)
-    expect(statValue(scorePanel, '简答待自评')).toBe('0')
-    expect(statValue(scorePanel, '简答自评 · 模糊')).toBe('1')
+    expect(statValue(scorePanel, '待自评题数')).toBe('0')
+    expect(statValue(scorePanel, '参考自评 · 模糊')).toBe('1')
     scoreLine = screen.getByText('最终得分').closest('p')!
     expect(normalizedText(scoreLine)).toContain('2 / 12 分')
 
@@ -1393,7 +1393,7 @@ describe('App experience improvements', () => {
     expect(screen.getAllByRole('heading', { level: 3, name: '修复' })).toHaveLength(
       RELEASES.length,
     )
-    expect(screen.getByText(/当前版本是 v0\.1\.6/)).toBeTruthy()
+    expect(screen.getByText(/当前版本是 v0\.1\.7/)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: /返回首页/ }))
     await screen.findByText(/还没有导入题库/)
@@ -1409,6 +1409,7 @@ describe('App experience improvements', () => {
     expect(text).toContain('practice-questions-bank')
     expect(text).toContain('schemaVersion')
     expect(text).toContain('true_false')
+    expect(text).toContain('fill_blank')
     expect(text).toContain('short_answer')
     expect(text).toContain('一个文件描述一个科目')
     expect(text).toContain('未知字段都会报错')
@@ -1416,11 +1417,11 @@ describe('App experience improvements', () => {
     const download = within(dialog).getByRole('link', {
       name: '下载示例题库 JSON',
     }) as HTMLAnchorElement
-    expect(download.getAttribute('download')).toBe('demo-bank.json')
+    expect(download.getAttribute('download')).toBe('demo-bank-v2.json')
     expect(download.getAttribute('href')).toContain('data:application/json')
 
     expect(dialog.querySelector('.import-guide-code')?.textContent).toContain(
-      '"schemaVersion": 1',
+      '"schemaVersion": 2',
     )
     await waitFor(() =>
       expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(true),
@@ -1430,5 +1431,45 @@ describe('App experience improvements', () => {
       expect(screen.queryByRole('dialog', { name: '题库 JSON 格式要求' })).toBeNull(),
     )
     expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(false)
+  })
+
+  it('filters and practices fill-in-the-blank questions as their own type', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank-v2.json', cloneDemoV2Bank()))
+    const result = await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    expect(statValue(result, '题目')).toBe('5')
+    expect(statValue(result, '填空题')).toBe('1道')
+
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    expect(statValue(savedCard, '填空题')).toBe('1道')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await screen.findByRole('heading', { level: 1, name: '选择练习范围' })
+    const fillFilter = screen.getByRole('checkbox', { name: /填空题\s*1 道/ })
+    expect(fillFilter).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: /简答题\s*1 道/ })).toBeTruthy()
+    await user.click(fillFilter)
+
+    const start = await screen.findByRole('button', { name: /开始顺序练习（1 道）/ })
+    await user.click(start)
+    await screen.findByRole('heading', { level: 2, name: /按照等价类划分/ })
+    expect(screen.getByText(/先填写你的答案/)).toBeTruthy()
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    await user.type(textarea, '等价类')
+    await user.click(screen.getByRole('button', { name: '提交并查看参考答案' }))
+    await screen.findByRole('heading', { level: 3, name: '对照参考答案' })
+    const assessment = screen.getByRole('group', { name: '填空题自评' })
+    await user.click(within(assessment).getByRole('button', { name: '会' }))
+    await screen.findByText(/已自评：会/)
+
+    const sessions = await listPracticeSessions()
+    expect(sessions[0]?.questionIds).toEqual(['demo-ch02-003'])
+    expect(sessions[0]?.answers['demo-ch02-003']).toMatchObject({
+      kind: 'short_answer',
+      selfAssessment: 'known',
+    })
   })
 })

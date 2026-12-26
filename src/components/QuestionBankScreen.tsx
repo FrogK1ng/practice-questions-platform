@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   QUESTION_TYPE_LABELS,
+  isSelfAssessedQuestion,
   type Question,
   type QuestionType,
 } from '../domain/bank'
@@ -464,7 +465,7 @@ export function QuestionBankScreen({
 
                         <div className="qbank-answer-block">
                           <h4>
-                            {question.type === 'short_answer' ? '参考答案' : '正确答案'}
+                            {isSelfAssessedQuestion(question) ? '参考答案' : '正确答案'}
                           </h4>
                           <p className="content-text">{detailedCorrectAnswer(question)}</p>
                         </div>

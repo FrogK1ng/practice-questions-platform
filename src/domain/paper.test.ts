@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import demoPaper from '../../docs/examples/demo-paper.json'
-import { cloneDemoBank } from '../test/demoFixture'
+import { cloneDemoBank, cloneDemoV2Bank } from '../test/demoFixture'
 import type { Bank, Question } from './bank'
 import {
   assessPaperShortAnswer,
@@ -486,5 +486,57 @@ describe('paper exam state', () => {
     const first = createSeededRandom(123)
     const second = createSeededRandom(123)
     expect([first(), first(), first()]).toEqual([second(), second(), second()])
+  })
+
+  it('treats fill_blank as a distinct self-assessed question in paper blueprints and exams', () => {
+    const validated = validateBank(cloneDemoV2Bank())
+    if (!validated.ok) throw new Error(JSON.stringify(validated.errors))
+    const bank = validated.value
+    const blueprint = makeBlueprint([
+      makeSection({
+        id: 'fill',
+        name: '一、填空题',
+        type: 'fill_blank',
+        count: 1,
+        pointsPerQuestion: 5,
+      }),
+    ])
+    const generated = generatePaperExam(blueprint, bank, { examId: 'exam-fill', now: NOW })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(generated.value.sections[0]?.type).toBe('fill_blank')
+    expect(generated.value.sections[0]?.questionIds).toEqual(['demo-ch02-003'])
+
+    const question = bank.questions.find((item) => item.id === 'demo-ch02-003')
+    if (question === undefined) throw new Error('Missing demo fill-blank question.')
+    expect(isExamResponseComplete(question, '等价类')).toBe(true)
+    expect(isExamResponseComplete(question, '   ')).toBe(false)
+
+    const answered: PaperExam = {
+      ...generated.value,
+      answers: {
+        'demo-ch02-003': { response: '等价类', savedAt: NOW },
+      },
+    }
+    const submitted = submitPaperExam(answered, bank, NOW).exam
+    expect(submitPaperExam(answered, bank, NOW).outcomes).toEqual([])
+    expect(summarizePaperExam(submitted, bank)).toMatchObject({
+      objectiveCorrect: 0,
+      objectiveIncorrect: 0,
+      selfKnown: 0,
+      pendingSelfAssessment: 1,
+      totalPoints: 5,
+      final: false,
+    })
+
+    const assessed = assessPaperShortAnswer(submitted, bank, 'demo-ch02-003', 'known', NOW).exam
+    expect(summarizePaperExam(assessed, bank)).toMatchObject({
+      objectiveCorrect: 0,
+      selfKnown: 1,
+      pendingSelfAssessment: 0,
+      score: 5,
+      totalPoints: 5,
+      final: true,
+    })
   })
 })

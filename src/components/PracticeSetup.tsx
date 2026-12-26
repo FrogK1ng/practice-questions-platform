@@ -272,7 +272,7 @@ export function PracticeSetup({
             <p className="resume-banner__detail">
               已完成 {activeSummary.finalized} / {activeSummary.total} 题
               {activeSummary.pendingSelfAssessment > 0
-                ? ` · ${activeSummary.pendingSelfAssessment} 道简答题待自评`
+                ? ` · ${activeSummary.pendingSelfAssessment} 道题待自评`
                 : ''}
             </p>
           </div>

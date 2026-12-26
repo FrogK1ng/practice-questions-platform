@@ -331,7 +331,7 @@ export function WrongBookScreen({
               <p className="kicker">NO WRONG ANSWERS YET</p>
               <h2 id="wrongbook-empty-title">这个科目还没有错题</h2>
               <p className="result-lede">
-                练习中答错客观题，或简答题自评“模糊 / 不会”后，会在这里自动留档。
+                 练习中答错客观题，或简答题、填空题自评“模糊 / 不会”后，会在这里自动留档。
               </p>
               <div className="action-row">
                 <button type="button" className="primary-button" onClick={onBack}>

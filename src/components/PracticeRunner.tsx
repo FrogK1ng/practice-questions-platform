@@ -7,6 +7,7 @@ import {
 } from 'react'
 import {
   QUESTION_TYPE_LABELS,
+  isSelfAssessedQuestion,
   type Bank,
   type Question,
 } from '../domain/bank'
@@ -94,7 +95,7 @@ function initialDraft(
 }
 
 function isDraftComplete(question: Question, draft: Draft): boolean {
-  if (question.type === 'short_answer') {
+  if (isSelfAssessedQuestion(question)) {
     return typeof draft === 'string' && draft.trim() !== ''
   }
   if (question.type === 'multiple_choice') {
@@ -164,6 +165,9 @@ function questionTip(question: Question): string {
   }
   if (question.type === 'short_answer') {
     return '先独立作答；提交后才会显示参考答案，再完成“会 / 模糊 / 不会”自评。'
+  }
+  if (question.type === 'fill_blank') {
+    return '先填写你的答案；提交后才会显示参考答案，再完成“会 / 模糊 / 不会”自评。'
   }
   if (question.type === 'true_false') return '判断下列说法是否正确。'
   return '选择一个最符合题意的选项。'
@@ -308,7 +312,7 @@ function PracticeQuestionView({
     if (isAnswered || saving || !draftComplete) return
 
     const now = new Date().toISOString()
-    if (question.type === 'short_answer') {
+    if (isSelfAssessedQuestion(question)) {
       if (typeof draft !== 'string') return
       const answerRecord = makeShortAnswerSubmission(draft, now)
       const updated: PracticeSession = {
@@ -469,7 +473,7 @@ function PracticeQuestionView({
       ? currentIndex === total - 1
         ? '本轮题目已全部作答，可以查看结果。'
         : '可以继续下一题，也可以回到上一题复习。'
-      : '请先完成简答题自评，再继续。'
+      : '请先完成参考答案自评，再继续。'
     : '作答后即可继续；也可以先返回上一题查看。'
 
   return (
@@ -531,7 +535,7 @@ function PracticeQuestionView({
         <p className="question-tip">{questionTip(question)}</p>
 
         <form className="question-form" onSubmit={handleSubmit}>
-          {question.type === 'short_answer' ? (
+          {isSelfAssessedQuestion(question) ? (
             <div className="short-answer-field">
               <label className="short-answer-label" htmlFor={shortAnswerId}>
                 {isAnswered ? '你的作答（已提交）' : '你的答案'}
@@ -613,7 +617,7 @@ function PracticeQuestionView({
               >
                 {saving
                   ? '正在保存…'
-                  : question.type === 'short_answer'
+                  : isSelfAssessedQuestion(question)
                     ? '提交并查看参考答案'
                     : '提交答案'}
               </button>
@@ -693,7 +697,7 @@ function PracticeQuestionView({
                 <div
                   className="self-assessment__buttons"
                   role="group"
-                  aria-label="简答题自评"
+                  aria-label={`${QUESTION_TYPE_LABELS[question.type]}自评`}
                 >
                   {SELF_ASSESSMENTS.map((item) => (
                     <button
@@ -850,15 +854,15 @@ function PracticeSummary({
             <dd>{summary.objectiveIncorrect}</dd>
           </div>
           <div>
-            <dt>简答自评 · 会</dt>
+            <dt>参考自评 · 会</dt>
             <dd>{summary.selfKnown}</dd>
           </div>
           <div>
-            <dt>简答自评 · 模糊</dt>
+            <dt>参考自评 · 模糊</dt>
             <dd>{summary.selfFuzzy}</dd>
           </div>
           <div>
-            <dt>简答自评 · 不会</dt>
+            <dt>参考自评 · 不会</dt>
             <dd>{summary.selfUnknown}</dd>
           </div>
           <div className="summary-grid__review">
@@ -869,7 +873,7 @@ function PracticeSummary({
 
         <p className="summary-note" role="status">
           {summary.needsReview > 0
-            ? `有 ${summary.needsReview} 道题需要再看：客观题答错或简答题自评“模糊 / 不会”的题已记入错题记录。`
+            ? `有 ${summary.needsReview} 道题需要再看：客观题答错或参考题自评“模糊 / 不会”的题已记入错题记录。`
             : '这一轮没有需要复习的题。'}
           {!complete
             ? ' 本轮题面已全部作答，但还有自评未完成；请返回题目完成自评。'

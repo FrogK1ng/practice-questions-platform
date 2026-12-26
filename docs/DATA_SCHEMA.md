@@ -2,13 +2,14 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | v0.1.6 |
+| 版本 | v0.1.7 |
 | 更新日期 | 2026-12-26 |
-| 覆盖范围 | 题库包导入格式（`schemaVersion: 1`）、试卷蓝图格式（`schemaVersion: 1`） |
+| 覆盖范围 | 题库包导入格式（`schemaVersion: 1` / `2`）、试卷蓝图格式（`schemaVersion: 1`） |
 
 本文定义两类可交换数据：**题库包**和**试卷蓝图**。浏览器内部保存的答题进度、错题本、当前练习会话不在这两类文件中，见第 4 节。完整可运行示例：
 
 - [示例题库 demo-bank.json](examples/demo-bank.json)
+- [v2 示例题库 demo-bank-v2.json](examples/demo-bank-v2.json)（含填空题）
 - [示例试卷蓝图 demo-paper.json](examples/demo-paper.json)
 
 ## 1. 通用约定
@@ -24,7 +25,7 @@
 
 ## 2. 题库包
 
-一个题库包描述**一个科目**。顶层字段示意如下（数组内容已省略；实际文件中的 `chapters` 与 `questions` 至少各有 1 项）：
+一个题库包描述**一个科目**。当前支持两个版本：`schemaVersion: 1` 只允许原来的四种题型；`schemaVersion: 2` 新增 `fill_blank`（填空题）。二者顶层结构相同。顶层字段示意如下（数组内容已省略；实际文件中的 `chapters` 与 `questions` 至少各有 1 项）：
 
 ```json
 {
@@ -42,12 +43,14 @@
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `format` | string | 是 | 固定为 `practice-questions-bank` |
-| `schemaVersion` | integer | 是 | 本规范为 `1`；其他值按版本规则处理 |
+| `schemaVersion` | integer | 是 | 当前支持 `1` / `2`。`1` 只允许原四种题型；`2` 新增 `fill_blank`；包含 `fill_blank` 的文件必须使用 `2` |
 | `subject` | object | 是 | 科目元数据，见 2.2 |
 | `chapters` | array | 是 | 至少 1 个章节，见 2.3 |
 | `knowledgePoints` | array | 否 | 可为空或省略，默认 `[]`，见 2.3 |
 | `questions` | array | 是 | 至少 1 道题，见 2.4 |
 | `updatedAt` | string | 否 | 题库最后更新时间，建议 `YYYY-MM-DD` |
+
+> `fill_blank` 是 schemaVersion 2 新增的独立填空题类型（v0.1.7）。旧版读取端可能不认识它；本次导入器 / 校验器同时兼容 v1 与 v2。
 
 ### 2.2 `subject`
 
@@ -89,7 +92,7 @@
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `id` | string | 是 | 题目永久 id，题库内唯一；建议形如 `sqa-ch01-003` |
-| `type` | string | 是 | `single_choice` / `multiple_choice` / `true_false` / `short_answer` |
+| `type` | string | 是 | `single_choice` / `multiple_choice` / `true_false` / `short_answer`；schemaVersion 2 另允许 `fill_blank`（填空题） |
 | `chapterId` | string | 是 | 主章节 id；每题恰好一个 |
 | `knowledgePointIds` | string[] | 否 | 关联知识点 id，可为空或省略；必须属于 `chapterId` |
 | `order` | integer | 是 | 非负整数；在同一章节内决定顺序，建议留间隔 |
@@ -104,7 +107,7 @@
 通用约束：
 
 - 选项 id 在本题内唯一；推荐使用 `A`、`B`、`C`、`D`。题干或选项没有实质文字、重复选项 id 或只有一个选项的题不得通过校验。
-- `true_false` 和 `short_answer` 不应带 `options` 字段。
+- `true_false`、`fill_blank` 和 `short_answer` 不应带 `options` 字段。
 - `source`、`tags`、`difficulty` 只是元数据，不能代替 `chapterId` 的分类作用。
 
 ### 2.5 各题型的 `answer`
@@ -114,6 +117,7 @@
 | `single_choice` | 字符串，必须是某个选项的 id | 与正确答案完全相同 |
 | `multiple_choice` | 非空且不含重复项的字符串数组，每个元素都是选项 id | 所选集合与答案集合完全一致（第一版无部分分） |
 | `true_false` | 布尔值；`true` 表示“正确”，`false` 表示“错误” | 与正确答案相同 |
+| `fill_blank` | 非空字符串（参考答案）；仅 schemaVersion 2 允许 | 不自动判分；用户对照参考答案自评“会 / 模糊 / 不会” |
 | `short_answer` | 非空字符串，作为参考答案；可含 Markdown | 不自动判分；用户对照参考答案自评“会 / 模糊 / 不会” |
 
 示例（单选）：
@@ -138,7 +142,7 @@
 }
 ```
 
-四种题型的完整对象见[示例题库](examples/demo-bank.json)。导入时校验器至少要检查：顶层版本与必填字段、id 重复、章节 / 知识点 / 选项引用、`answer` 的类型与引用、知识点是否属于题目章节、选项数量。
+五种题型的完整对象见[示例题库](examples/demo-bank.json)（v1，四种）和 [v2 示例题库](examples/demo-bank-v2.json)（五种含 `fill_blank`）。导入时校验器至少要检查：顶层版本与必填字段、id 重复、章节 / 知识点 / 选项引用、`answer` 的类型与引用、知识点是否属于题目章节、选项数量，以及 `fill_blank` 是否只出现在 schemaVersion 2。
 
 ### 2.6 规范顺序与进度关联
 
@@ -150,7 +154,7 @@
 
 ### 2.7 导入、更新与删除
 
-- 首页导入区提供“查看 JSON 格式要求”弹窗，是本文档核心导入要求（文件、顶层、科目 / 章节 / 知识点、题目及四种题型、错误定位）的应用内速查版，并可下载 `docs/examples/demo-bank.json`。如速查文案与本文档或校验器不一致，以本文档与校验器为准。
+- 首页导入区提供“查看 JSON 格式要求”弹窗，是本文档核心导入要求（文件、顶层、科目 / 章节 / 知识点、题目及五种题型、错误定位）的应用内速查版，并可下载 `docs/examples/demo-bank-v2.json`。如速查文案与本文档或校验器不一致，以本文档与校验器为准。
 - 校验是整文件、原子的：有任何错误就整份拒绝，并返回每条错误的题目 id / 字段路径；不要导入半份。
 - `subject.id` 相同视为同一科目的更新。导入前展示科目名、各题型数量以及新增 / 删除题数，用户确认后再替换题库内容；不得静默覆盖。
 - 更新时，被删除题目对应的错题 / 进度保留在本地，但不再参与练习；若后续重新导入同一 `subject.id` 的题库包且该题目 id 再次出现，记录恢复显示。不要因为更新题库而清空全部进度。
@@ -198,7 +202,7 @@
 | --- | --- | --- | --- |
 | `id` | string | 是 | 本节 id，在蓝图内唯一 |
 | `name` | string | 是 | 显示名称，例如“二、判断题” |
-| `type` | string | 是 | 本节只允许一种题型，取值同 2.4 的 `type` |
+| `type` | string | 是 | 本节只允许一种题型，取值同 2.4 的 `type`（v0.1.7 起也可用 `fill_blank`，需 v0.1.7 或更高版本读取） |
 | `filters` | object | 是 | 抽题范围，见 3.3；`{}` 表示本类型全部题目 |
 | `count` | integer | 是 | 本节题量，正整数 |
 | `pointsPerQuestion` | number | 是 | 每题分值，正数，最多两位小数 |
@@ -244,20 +248,21 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 以下数据属于应用本地状态，**不是**题库包格式的一部分：
 
 - 题库包导入后的副本与导入元数据；
-- 每道题的作答记录、最近结果、是否仍在错题本、简答题自评、手动已掌握 / 移出状态；
+- 每道题的作答记录、最近结果、是否仍在错题本、参考答案自评、手动已掌握 / 移出状态；
 - 每道题的“已做过”标记与标记来源（自动作答 / 手动切换）、快捷键与雪花外观偏好；
 - 当前练习会话、练习模式与断点；
-- 已保存的试卷蓝图、当前试卷实例（含抽题结果、答案、交卷与简答题自评）；
+- 已保存的试卷蓝图、当前试卷实例（含抽题结果、答案、交卷与参考答案自评）；
 - 多次考试历史、答题历史归档等目前尚未实现。
 
-当前实现使用 IndexedDB 数据库 `practice-questions-platform`（**数据库版本 4**；v1→v2、v2→v3、v3→v4 的升级保留已有 store 与数据，v3 新增 `paperBlueprints`、`paperExams`，v4 新增 `questionMarks` 并从既有学习记录回填自动已做标记）。`banks` 记录仍为 `storageVersion: 1`；`practiceSessions` 与 `learningRecords` 为 `storageVersion: 2`；蓝图、试卷与已做标记记录为 `storageVersion: 1`。读取旧版本 1 的会话 / 学习记录时会自动迁移并写回：v1 会话补 `mode: 'sequential'`，v1 学习记录补上新字段。快捷键与雪花偏好不属于 IndexedDB，见 4.8。
+当前实现使用 IndexedDB 数据库 `practice-questions-platform`（**数据库版本 5**；v1→v2、v2→v3、v3→v4、v4→v5 的升级保留已有 store 与数据，v3 新增 `paperBlueprints`、`paperExams`，v4 新增 `questionMarks` 并从既有学习记录回填自动已做标记，v5 把旧版填空题从简答题拆出并升级为 `fill_blank`）。`banks` 记录仍为 `storageVersion: 1`，内嵌题库 `bank.schemaVersion` 可以是 1 或 2；`practiceSessions` 与 `learningRecords` 为 `storageVersion: 2`；蓝图、试卷与已做标记记录为 `storageVersion: 1`。读取旧版本 1 的会话 / 学习记录时会自动迁移并写回：v1 会话补 `mode: 'sequential'`，v1 学习记录补上新字段。快捷键与雪花偏好不属于 IndexedDB，见 4.8。
 
 本地 Docker Desktop 部署只提供静态页面，不新增 store、数据卷或服务端存储；数据仍只存在用户浏览器的 IndexedDB 中，并遵循同源隔离（协议 + 主机名 + 端口必须一致）。`http://127.0.0.1:8088/`、`http://127.0.0.1:4173/` 与 `http://localhost:5173/` 各自独立；换浏览器配置、换地址或使用无痕窗口都看不到之前的数据，也不会自动导入题库。
 
 ### 4.1 `banks`
 
 - `keyPath: 'subjectId'`
-- 字段：`storageVersion: 1`、`subjectId`、`bank`（校验后的 v1 题库）、`importedAt`、`sourceFileName`。
+- 字段：`storageVersion: 1`、`subjectId`、`bank`（校验后的 schemaVersion 1 或 2 题库）、`importedAt`、`sourceFileName`。
+- v4→v5 升级时，对每份 `bank.schemaVersion === 1` 的已存题库扫描题目：把 `type === 'short_answer'` 且 `tags[0] === '填空题'` 的旧归一化填空题改为 `fill_blank`；只要该题库有题目被改，就把整份 `bank.schemaVersion` 置为 2。其余题目、id、顺序、题库元数据、原始来源文件名和其它 store 不变；未含这种题目的题库保持 schemaVersion 1。旧的题目标签 `填空题` 和来源信息继续保留。此迁移只针对 `private/` 旧归一化约定留下的标签；公开 v1 题库若手工把其它简答题标成 `填空题` 也会按该约定转换。
 
 ### 4.2 `practiceSessions`
 
@@ -266,13 +271,13 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 - 顺序 / 倒序 / 乱序先取规范范围，分别保持、整体反转、在新一轮创建时随机打乱；自定义模式保存用户逐题加入并调整后的顺序。`questionIds` 是已经排好的最终顺序，`currentIndex` 指向这个数组位置；题目身份仍用 `questionId`。随机顺序在本轮创建时固定，刷新续练不会重新打乱；“同范围再练”会按 `mode` 创建新一轮（乱序重新打乱，自定义沿用同一自定义顺序）。
 - `answers` 是以 `questionId` 为键的记录：
   - 客观题：`{ kind: 'objective', response, outcome: 'correct' | 'incorrect', submittedAt }`，`response` 为选项 id、选项 id 数组或布尔值；
-  - 简答题：`{ kind: 'short_answer', response, selfAssessment: 'known' | 'fuzzy' | 'unknown' | null, submittedAt, assessedAt? }`。选择“模糊 / 不会”前 `selfAssessment` 为 `null`，此时不可继续下一题。
+  - 参考答案题（简答题或填空题）：`{ kind: 'short_answer', response, selfAssessment: 'known' | 'fuzzy' | 'unknown' | null, submittedAt, assessedAt? }`。`kind: 'short_answer'` 是为兼容旧会话保留的存储判别值，两种文字题共用；题目实际类型以当前 `bank.questions[].type` 为准。选择“模糊 / 不会”前 `selfAssessment` 为 `null`，此时不可继续下一题。
 
 ### 4.3 `learningRecords`
 
 - `keyPath: ['subjectId', 'questionId']`，并在 `subjectId` 上建普通索引；不是按题目下标关联。
 - 字段：`storageVersion: 2`、`subjectId`、`questionId`、`inWrongBook`、`wrongCount`、`lastOutcome`（`correct` / `incorrect` / `known` / `fuzzy` / `unknown`）、`lastAnsweredAt`、`resolution?`（`mastered` / `removed`）、`resolvedAt?`。
-- 客观题答错或简答题自评“模糊 / 不会”时 `inWrongBook = true` 且 `wrongCount` 加一；答对 / 自评“会”不回退 `inWrongBook`（不自动移出）。错题本页面只展示 `inWrongBook = true` 且题目仍存在于当前题库的记录。
+- 客观题答错或简答题 / 填空题自评“模糊 / 不会”时 `inWrongBook = true` 且 `wrongCount` 加一；答对 / 自评“会”不回退 `inWrongBook`（不自动移出）。错题本页面只展示 `inWrongBook = true` 且题目仍存在于当前题库的记录。
 - 用户手动“标记已掌握”或“移出”时，记录改为 `inWrongBook = false`，写入 `resolution` 与 `resolvedAt`，但保留作答历史与 `wrongCount`。若之后又答错 / 自评没把握，记录重新 `inWrongBook = true`、`wrongCount` 再加一，并清除旧的 `resolution` / `resolvedAt`。已归档记录目前不在页面展示，也没有手动恢复按钮。
 
 ### 4.4 题库更新与恢复

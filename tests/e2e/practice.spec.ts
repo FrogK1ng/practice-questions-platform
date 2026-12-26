@@ -197,9 +197,9 @@ test('filters a range, completes all four question types, saves feedback and ret
   expect(await readStats(summary, '本轮作答统计')).toEqual({
     客观题答对: '1',
     客观题答错: '2',
-    '简答自评 · 会': '0',
-    '简答自评 · 模糊': '1',
-    '简答自评 · 不会': '0',
+    '参考自评 · 会': '0',
+    '参考自评 · 模糊': '1',
+    '参考自评 · 不会': '0',
     需要复习: '3',
   })
   await expect(

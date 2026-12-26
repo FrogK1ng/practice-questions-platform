@@ -1,10 +1,13 @@
 export const BANK_FORMAT = 'practice-questions-bank' as const
-export const SUPPORTED_SCHEMA_VERSION = 1 as const
+export const SUPPORTED_SCHEMA_VERSION = 2 as const
+export const SUPPORTED_SCHEMA_VERSIONS = [1, SUPPORTED_SCHEMA_VERSION] as const
+export type BankSchemaVersion = (typeof SUPPORTED_SCHEMA_VERSIONS)[number]
 
 export const QUESTION_TYPES = [
   'single_choice',
   'multiple_choice',
   'true_false',
+  'fill_blank',
   'short_answer',
 ] as const
 
@@ -14,6 +17,7 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   single_choice: '单选题',
   multiple_choice: '多选题',
   true_false: '判断题',
+  fill_blank: '填空题',
   short_answer: '简答题',
 }
 
@@ -75,16 +79,22 @@ export interface ShortAnswerQuestion extends QuestionBase {
   answer: string
 }
 
+export interface FillBlankQuestion extends QuestionBase {
+  type: 'fill_blank'
+  answer: string
+}
+
 export type Question =
   | SingleChoiceQuestion
   | MultipleChoiceQuestion
   | TrueFalseQuestion
+  | FillBlankQuestion
   | ShortAnswerQuestion
 
-/** A validated v1 bank after defaults (for optional arrays) have been applied. */
+/** A validated v1 or v2 bank after optional arrays have been defaulted. */
 export interface Bank {
   format: typeof BANK_FORMAT
-  schemaVersion: typeof SUPPORTED_SCHEMA_VERSION
+  schemaVersion: BankSchemaVersion
   subject: SubjectMeta
   chapters: Chapter[]
   knowledgePoints: KnowledgePoint[]
@@ -106,6 +116,17 @@ export function isQuestionType(value: unknown): value is QuestionType {
     typeof value === 'string' &&
     (QUESTION_TYPES as readonly string[]).includes(value)
   )
+}
+
+/**
+ * Both fill-in-the-blank and short-answer questions use a free-text response
+ * followed by reference-answer comparison and self-assessment. They are still
+ * distinct question types for filtering, grouping and reporting.
+ */
+export function isSelfAssessedQuestion(
+  question: Question,
+): question is FillBlankQuestion | ShortAnswerQuestion {
+  return question.type === 'fill_blank' || question.type === 'short_answer'
 }
 
 export function summarizeBank(bank: Bank): BankSummary {

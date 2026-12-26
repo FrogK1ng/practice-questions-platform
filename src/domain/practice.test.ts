@@ -22,7 +22,7 @@ import {
   type PracticeFilters,
 } from './practice'
 import { validateBank } from './validateBank'
-import { cloneDemoBank } from '../test/demoFixture'
+import { cloneDemoBank, cloneDemoV2Bank } from '../test/demoFixture'
 
 const EMPTY_FILTERS: PracticeFilters = {
   types: [],
@@ -101,6 +101,7 @@ describe('practice range and ordering', () => {
         single_choice: 1,
         multiple_choice: 1,
         true_false: 1,
+        fill_blank: 0,
         short_answer: 1,
       },
       byChapter: { ch01: 2, ch02: 2 },
@@ -120,6 +121,7 @@ describe('practice range and ordering', () => {
       single_choice: 1,
       multiple_choice: 1,
       true_false: 1,
+      fill_blank: 0,
       short_answer: 1,
     })
     expect(filtered.byChapter).toEqual({ ch01: 1, ch02: 0 })
@@ -142,6 +144,7 @@ describe('practice range and ordering', () => {
       single_choice: 0,
       multiple_choice: 1,
       true_false: 0,
+      fill_blank: 0,
       short_answer: 1,
     })
     expect(counts.byChapter).toEqual({ ch01: 0, ch02: 2 })
@@ -378,5 +381,26 @@ describe('practice session state', () => {
     expect(
       reconcileSessionWithBank(session, emptyBank, '2026-12-25T13:03:00.000Z'),
     ).toBeNull()
+  })
+
+  it('filters fill_blank separately and treats it as a self-assessed text question', () => {
+    const validated = validateBank(cloneDemoV2Bank())
+    if (!validated.ok) throw new Error(JSON.stringify(validated.errors))
+    const bank = validated.value
+    const fill = questionById(bank, 'demo-ch02-003')
+    expect(fill.type).toBe('fill_blank')
+    expect(isObjectiveQuestion(fill)).toBe(false)
+    expect(
+      getOrderedQuestionIds(bank, { ...EMPTY_FILTERS, types: ['fill_blank'] }),
+    ).toEqual(['demo-ch02-003'])
+    const counts = getFilterCounts(bank, EMPTY_FILTERS)
+    expect(counts.byType.fill_blank).toBe(1)
+    expect(counts.byType.short_answer).toBe(1)
+
+    const submission = makeShortAnswerSubmission('等价类', '2026-12-26T14:00:00.000Z')
+    expect(isAnswerComplete(submission)).toBe(false)
+    const assessed = assessShortAnswer(submission, 'known', '2026-12-26T14:01:00.000Z')
+    expect(isAnswerComplete(assessed)).toBe(true)
+    expect(assessed.selfAssessment).toBe('known')
   })
 })

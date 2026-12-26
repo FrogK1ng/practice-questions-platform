@@ -1,5 +1,5 @@
 export const APP_DB_NAME = 'practice-questions-platform'
-export const APP_DB_VERSION = 4
+export const APP_DB_VERSION = 5
 
 export const BANK_STORE_NAME = 'banks'
 export const PRACTICE_SESSION_STORE_NAME = 'practiceSessions'
@@ -24,6 +24,43 @@ export function transactionDone(transaction: IDBTransaction): Promise<void> {
     transaction.onabort = () =>
       reject(transaction.error ?? new Error('本地数据库事务已中止。'))
   })
+}
+
+/**
+ * Before schema v2 existed, the private offline normalizer stored
+ * fill-in-the-blank questions as `short_answer` while keeping the original
+ * category in tags[0]. Reclassify exactly those legacy records when upgrading
+ * existing local banks. This does not touch the imported source file or any
+ * unrelated short answers.
+ */
+function migrateLegacyFillBlankBank(rawBank: unknown): unknown {
+  if (typeof rawBank !== 'object' || rawBank === null || Array.isArray(rawBank)) {
+    return rawBank
+  }
+  const bank = rawBank as Record<string, unknown>
+  if (bank.schemaVersion !== 1 || !Array.isArray(bank.questions)) return rawBank
+
+  let changed = false
+  const questions = bank.questions.map((rawQuestion) => {
+    if (
+      typeof rawQuestion !== 'object' ||
+      rawQuestion === null ||
+      Array.isArray(rawQuestion)
+    ) {
+      return rawQuestion
+    }
+    const question = rawQuestion as Record<string, unknown>
+    if (
+      question.type !== 'short_answer' ||
+      !Array.isArray(question.tags) ||
+      question.tags[0] !== '填空题'
+    ) {
+      return rawQuestion
+    }
+    changed = true
+    return { ...question, type: 'fill_blank' }
+  })
+  return changed ? { ...bank, schemaVersion: 2, questions } : rawBank
 }
 
 function upgradeDatabase(
@@ -95,6 +132,23 @@ function upgradeDatabase(
               ? record.lastAnsweredAt
               : new Date().toISOString(),
         })
+      }
+    }
+  }
+
+  // v5: split the old private-bank convention (fill blanks encoded as tagged
+  // short answers) into the first-class fill_blank question type.
+  if (oldVersion < 5) {
+    const bankStore = transaction.objectStore(BANK_STORE_NAME)
+    const request = bankStore.getAll() as IDBRequest<unknown[]>
+    request.onsuccess = () => {
+      for (const raw of request.result) {
+        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+        const record = raw as Record<string, unknown>
+        const upgradedBank = migrateLegacyFillBlankBank(record.bank)
+        if (upgradedBank !== record.bank) {
+          bankStore.put({ ...record, bank: upgradedBank })
+        }
       }
     }
   }

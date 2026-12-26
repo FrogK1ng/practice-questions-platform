@@ -43,7 +43,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     id: 'submit',
     title: '提交作答',
     description:
-      '练习中提交当前答案。焦点在简答题输入框时，提交快捷键需要包含 Ctrl / Alt / Win 才会直接触发。',
+      '练习中提交当前答案。焦点在文字输入框时，提交快捷键需要包含 Ctrl / Alt / Win 才会直接触发。',
     items: [{ action: 'submitAnswer', label: '提交答案' }],
   },
   {
@@ -257,7 +257,7 @@ export function SettingsDialog({
           <p className="kicker">KEYBOARD / 快捷键</p>
           <h3 id={`${titleId}-keys`}>快捷键控制</h3>
           <p id={shortcutHelpId} className="field-hint settings-help settings-help--top">
-            所有快捷键默认都未绑定。不会同时启用的操作可以共用同一个按键：下一题与提交答案；任意选择题选项与任意判断题选项。其余同键组合会冲突，录入时自动从原操作清除并提示。Tab 和 Esc 不能绑定；在文字输入框中输入时不会抢占文字，简答题提交快捷键需带 Ctrl / Alt / Win。
+            所有快捷键默认都未绑定。不会同时启用的操作可以共用同一个按键：下一题与提交答案；任意选择题选项与任意判断题选项。其余同键组合会冲突，录入时自动从原操作清除并提示。Tab 和 Esc 不能绑定；在文字输入框中输入时不会抢占文字，文字题的提交快捷键需带 Ctrl / Alt / Win。
           </p>
           {recordingAction !== null ? (
             <p className="settings-recording-status" role="status" aria-live="polite">

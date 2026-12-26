@@ -656,7 +656,7 @@ export default function App() {
                 </button>
               </div>
               <p id="file-hint" className="field-hint">
-                UTF-8 编码 · 仅支持 schemaVersion 1 · 未知字段会报错
+                UTF-8 编码 · 支持 schemaVersion 1 / 2 · 未知字段会报错
               </p>
               <div className="import-guide-entry">
                 <button
@@ -666,7 +666,7 @@ export default function App() {
                 >
                   查看 JSON 格式要求
                 </button>
-                <span>字段要求、四种题型说明与可下载的示例文件</span>
+                <span>字段要求、五种题型说明与可下载的示例文件</span>
               </div>
               {selectedFile !== null ? (
                 <p className="chosen-file" role="status">

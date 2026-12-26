@@ -24,6 +24,7 @@ describe('diffBanks', () => {
         { type: 'single_choice', before: 1, after: 1 },
         { type: 'multiple_choice', before: 1, after: 1 },
         { type: 'true_false', before: 1, after: 1 },
+        { type: 'fill_blank', before: 0, after: 0 },
         { type: 'short_answer', before: 1, after: 1 },
       ],
       hasAnyChange: false,
@@ -58,6 +59,7 @@ describe('diffBanks', () => {
       { type: 'single_choice', before: 1, after: 2 },
       { type: 'multiple_choice', before: 1, after: 1 },
       { type: 'true_false', before: 1, after: 0 },
+      { type: 'fill_blank', before: 0, after: 0 },
       { type: 'short_answer', before: 1, after: 1 },
     ])
   })

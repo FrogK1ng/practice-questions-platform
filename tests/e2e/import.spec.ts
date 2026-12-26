@@ -186,6 +186,7 @@ test('imports the demo bank, shows counts and persists after reload', async ({
     单选题: '1道',
     多选题: '1道',
     判断题: '1道',
+    填空题: '0道',
     简答题: '1道',
   })
   await expectNoHorizontalOverflow(page)
@@ -201,6 +202,7 @@ test('imports the demo bank, shows counts and persists after reload', async ({
     单选题: '1道',
     多选题: '1道',
     判断题: '1道',
+    填空题: '0道',
     简答题: '1道',
   })
   await expectNoHorizontalOverflow(page)
@@ -327,6 +329,7 @@ test('shows the update diff and replaces an existing subject only after confirma
     单选题: '1道',
     多选题: '1道',
     判断题: '1道',
+    填空题: '0道',
     简答题: '0道',
   })
   expect(await readStoredSnapshot(page, DEMO_ID)).toEqual({

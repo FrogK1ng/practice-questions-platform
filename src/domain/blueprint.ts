@@ -1,4 +1,9 @@
-import { isQuestionType, type Bank, type QuestionType } from './bank'
+import {
+  QUESTION_TYPES,
+  isQuestionType,
+  type Bank,
+  type QuestionType,
+} from './bank'
 import { decodeUtf8Bytes, parseJsonDocument } from './jsonInput'
 import type { ValidationIssue, ValidationResult } from './validateBank'
 
@@ -281,7 +286,7 @@ function validateSection(
   if (value.type === undefined) {
     add('REQUIRED', `${path}.type`, '缺少必填字段 "type"。', sectionId)
   } else if (!isQuestionType(value.type)) {
-    add('INVALID_TYPE', `${path}.type`, '"type" 必须是 single_choice / multiple_choice / true_false / short_answer 之一。', sectionId)
+    add('INVALID_TYPE', `${path}.type`, `"type" 必须是 ${QUESTION_TYPES.join(' / ')} 之一。`, sectionId)
   } else {
     type = value.type
   }

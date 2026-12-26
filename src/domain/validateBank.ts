@@ -4,6 +4,7 @@ import {
   QUESTION_TYPES,
   SUPPORTED_SCHEMA_VERSION,
   type Bank,
+  type BankSchemaVersion,
   type Chapter,
   type ChoiceOption,
   type KnowledgePoint,
@@ -397,6 +398,7 @@ function validateQuestions(
   add: AddIssue,
   chapterExists: (id: string) => boolean,
   chapterOfKnowledgePoint: (id: string) => string | undefined,
+  schemaVersion: BankSchemaVersion | undefined,
 ): Question[] {
   const questions: Question[] = []
 
@@ -455,6 +457,12 @@ function validateQuestions(
         'INVALID_QUESTION_TYPE',
         `${path}.type`,
         `"type" 必须是 ${QUESTION_TYPES.join(' / ')} 之一。`,
+      )
+    } else if (raw.type === 'fill_blank' && schemaVersion !== 2) {
+      addQuestion(
+        'INVALID_QUESTION_TYPE',
+        `${path}.type`,
+        '"type" 为 fill_blank（填空题）时需要 schemaVersion 2。',
       )
     } else {
       type = raw.type
@@ -630,7 +638,7 @@ function validateQuestions(
       addQuestion(
         'UNEXPECTED_FIELD',
         `${path}.options`,
-        '判断题和简答题不应包含 "options" 字段。',
+        '判断题、填空题和简答题不应包含 "options" 字段。',
       )
     }
 
@@ -702,7 +710,7 @@ function validateQuestions(
       } else {
         answer = raw.answer
       }
-    } else if (type === 'short_answer') {
+    } else if (type === 'fill_blank' || type === 'short_answer') {
       answer = readString(raw.answer, `${path}.answer`, 'answer', addQuestion)
     }
 
@@ -745,6 +753,8 @@ function validateQuestions(
       questions.push({ ...base, type, answer })
     } else if (type === 'short_answer' && typeof answer === 'string') {
       questions.push({ ...base, type, answer })
+    } else if (type === 'fill_blank' && typeof answer === 'string') {
+      questions.push({ ...base, type, answer })
     }
   }
 
@@ -752,7 +762,8 @@ function validateQuestions(
 }
 
 /**
- * Strict, whole-document validation for a `practice-questions-bank` v1 file.
+ * Strict, whole-document validation for a `practice-questions-bank` v1 or v2
+ * file. v2 adds `fill_blank`; v1 remains limited to the original four types.
  * Every structural problem is reported with a JSONPath-like location; when a
  * question is involved, its id is attached as well. No partial value is
  * returned when any issue exists.
@@ -772,24 +783,27 @@ export function validateBank(input: unknown): ValidationResult<Bank> {
     return failure(errors)
   }
 
+  let schemaVersion: BankSchemaVersion | undefined
   if (input.schemaVersion === undefined) {
     add('REQUIRED', '$.schemaVersion', '缺少必填字段 "schemaVersion"。')
   } else if (
     typeof input.schemaVersion !== 'number' ||
     !Number.isInteger(input.schemaVersion)
   ) {
-    add('INVALID_SCHEMA_VERSION', '$.schemaVersion', '"schemaVersion" 必须是整数 1。')
-  } else if (input.schemaVersion !== SUPPORTED_SCHEMA_VERSION) {
+    add('INVALID_SCHEMA_VERSION', '$.schemaVersion', '"schemaVersion" 必须是整数 1 或 2。')
+  } else if (input.schemaVersion !== 1 && input.schemaVersion !== 2) {
     add(
       'UNSUPPORTED_SCHEMA_VERSION',
       '$.schemaVersion',
       input.schemaVersion > SUPPORTED_SCHEMA_VERSION
-        ? `不支持 schemaVersion ${input.schemaVersion}；当前应用只支持 1，请更新应用后重试。`
-        : `不支持的 schemaVersion ${input.schemaVersion}；当前应用只支持 1。`,
+        ? `不支持 schemaVersion ${input.schemaVersion}；当前应用支持 1 和 2，请更新应用后重试。`
+        : `不支持的 schemaVersion ${input.schemaVersion}；当前应用支持 1 和 2。`,
     )
     // A newer schema may legitimately contain new fields, so stop here rather
     // than flooding the user with misleading "unknown field" errors.
     return failure(errors)
+  } else {
+    schemaVersion = input.schemaVersion
   }
 
   checkUnknownFields(input, ROOT_FIELDS, '$', add)
@@ -818,6 +832,7 @@ export function validateBank(input: unknown): ValidationResult<Bank> {
     add,
     chapterExists,
     chapterOfKnowledgePoint,
+    schemaVersion,
   )
 
   const updatedAt = readString(
@@ -832,9 +847,9 @@ export function validateBank(input: unknown): ValidationResult<Bank> {
     return failure(errors)
   }
 
-  if (subject === undefined) {
+  if (subject === undefined || schemaVersion === undefined) {
     // Defensive fallback: schema checks above should have produced an error.
-    add('INVALID_DOCUMENT', '$.subject', '无法读取科目的必填信息。')
+    add('INVALID_DOCUMENT', '$', '无法读取题库的必填信息。')
     return failure(errors)
   }
 
@@ -842,7 +857,7 @@ export function validateBank(input: unknown): ValidationResult<Bank> {
     ok: true,
     value: {
       format: BANK_FORMAT,
-      schemaVersion: SUPPORTED_SCHEMA_VERSION,
+      schemaVersion,
       subject,
       chapters,
       knowledgePoints,

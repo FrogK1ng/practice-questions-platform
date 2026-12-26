@@ -40,7 +40,7 @@ export function PracticeFilterFields({
           <span>题型</span>
           <small>可多选 · 不选为全部</small>
         </legend>
-        <div className="choice-grid choice-grid--four">
+        <div className="choice-grid choice-grid--types">
           {QUESTION_TYPES.map((type) => (
             <label className="filter-option" key={type}>
               <input

@@ -244,9 +244,9 @@ export async function saveSubmittedPaperExam(
 }
 
 /**
- * Atomically save one post-submit short-answer self-assessment together with
- * its learning record. The stored exam must already be submitted and must not
- * contain an assessment for this question yet.
+ * Atomically save one post-submit reference-answer self-assessment together
+ * with its learning record. The stored exam must already be submitted and must
+ * not contain an assessment for this question yet.
  */
 export async function savePaperExamSelfAssessment(
   exam: PaperExam,
@@ -254,7 +254,7 @@ export async function savePaperExamSelfAssessment(
 ): Promise<void> {
   assertPaperExam(exam)
   if (exam.submittedAt === undefined) {
-    throw new Error('交卷后才能保存简答题自评。')
+    throw new Error('交卷后才能保存参考答案自评。')
   }
   const database = await openAppDatabase()
   try {
@@ -273,13 +273,13 @@ export async function savePaperExamSelfAssessment(
     const markStore = transaction.objectStore(QUESTION_MARK_STORE_NAME)
     const stored = await readExactStoredExam(examStore, exam)
     if (stored.submittedAt === undefined) {
-      throw new Error('交卷后才能保存简答题自评。')
+      throw new Error('交卷后才能保存参考答案自评。')
     }
     if (stored.answers[outcome.questionId]?.selfAssessment !== undefined) {
       throw new Error('这道题已经自评过了。')
     }
     if (exam.answers[outcome.questionId]?.selfAssessment !== outcome.outcome) {
-      throw new Error('试卷中的简答题自评与要保存的结果不一致。')
+      throw new Error('试卷中的参考答案自评与要保存的结果不一致。')
     }
     const previous = await requestToPromise(
       learningStore.get([exam.subjectId, outcome.questionId]) as IDBRequest<unknown>,

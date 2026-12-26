@@ -799,7 +799,7 @@ code {
 
 .type-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   margin: 16px 0 0;
   padding: 0;
@@ -828,6 +828,10 @@ code {
 
 .type-grid > [data-type='true_false'] {
   --type-color: #4d7192;
+}
+
+.type-grid > [data-type='fill_blank'] {
+  --type-color: #2f7c82;
 }
 
 .type-grid > [data-type='short_answer'] {
@@ -1612,8 +1616,8 @@ code {
   gap: 9px;
 }
 
-.choice-grid--four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.choice-grid--types {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .choice-grid--two {
@@ -2402,7 +2406,7 @@ code {
 }
 
 @media (max-width: 900px) {
-  .choice-grid--four {
+  .choice-grid--types {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

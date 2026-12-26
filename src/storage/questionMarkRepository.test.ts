@@ -147,7 +147,7 @@ describe('question mark repository', () => {
     const database = await openAppDatabase()
     try {
       expect(database.version).toBe(APP_DB_VERSION)
-      expect(database.version).toBe(4)
+      expect(database.version).toBe(5)
     } finally {
       database.close()
     }

@@ -788,7 +788,7 @@ export function PaperCenterScreen({
                   } else if (record.submittedAt !== undefined && summary !== undefined) {
                     statusText = `已交卷 · 得分 ${summary.score} / ${summary.totalPoints} 分${
                       summary.pendingSelfAssessment > 0
-                        ? ` · ${summary.pendingSelfAssessment} 道简答待自评`
+                        ? ` · ${summary.pendingSelfAssessment} 道题待自评`
                         : ''
                     }`
                   } else if (summary !== undefined) {

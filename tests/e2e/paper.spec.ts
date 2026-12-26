@@ -118,10 +118,10 @@ test('imports a blueprint, runs an exam across reload, submits with self-assessm
     客观题答对: '1',
     客观题答错: '2',
     未作答: '0',
-    '简答自评 · 会': '0',
-    '简答自评 · 模糊': '0',
-    '简答自评 · 不会': '0',
-    简答待自评: '1',
+    '参考自评 · 会': '0',
+    '参考自评 · 模糊': '0',
+    '参考自评 · 不会': '0',
+    待自评题数: '1',
   })
   await expect(page.locator('.exam-score')).toContainText('当前得分')
   await expect(page.locator('.exam-score')).toContainText('2 / 12 分')
@@ -143,8 +143,8 @@ test('imports a blueprint, runs an exam across reload, submits with self-assessm
   await expect(page.locator('.exam-score')).toContainText('最终得分')
   await expect(page.locator('.exam-score')).toContainText('2 / 12 分')
   expect(await readStats(scorePanel, '试卷成绩统计')).toMatchObject({
-    '简答自评 · 模糊': '1',
-    简答待自评: '0',
+    '参考自评 · 模糊': '1',
+    待自评题数: '0',
   })
 
   await page.getByRole('button', { name: /返回组卷中心/ }).click()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { summarizeBank } from './bank'
 import { validateBank, type ValidationIssue } from './validateBank'
-import { cloneDemoBank } from '../test/demoFixture'
+import { cloneDemoBank, cloneDemoV2Bank } from '../test/demoFixture'
 
 function expectIssue(
   errors: ValidationIssue[],
@@ -29,6 +29,7 @@ describe('validateBank', () => {
         single_choice: 1,
         multiple_choice: 1,
         true_false: 1,
+        fill_blank: 0,
         short_answer: 1,
       },
     })
@@ -93,7 +94,7 @@ describe('validateBank', () => {
 
   it('rejects a newer schema version with an update-app message', () => {
     const input = cloneDemoBank()
-    input.schemaVersion = 2
+    input.schemaVersion = 3
     input.futureField = true
 
     const result = validateBank(input)
@@ -106,6 +107,53 @@ describe('validateBank', () => {
       path: '$.schemaVersion',
     })
     expect(result.errors[0]?.message).toContain('更新应用')
+  })
+
+  it('accepts schema-v2 fill-blank questions and rejects them in v1 files', () => {
+    const result = validateBank(cloneDemoV2Bank())
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.schemaVersion).toBe(2)
+    expect(summarizeBank(result.value)).toMatchObject({
+      questionCount: 5,
+      byType: {
+        single_choice: 1,
+        multiple_choice: 1,
+        true_false: 1,
+        fill_blank: 1,
+        short_answer: 1,
+      },
+    })
+    expect(result.value.questions.find((question) => question.id === 'demo-ch02-003')).toEqual(
+      expect.objectContaining({
+        type: 'fill_blank',
+        answer: '等价类',
+      }),
+    )
+
+    const fillInV1 = cloneDemoBank()
+    fillInV1.questions.push(cloneDemoV2Bank().questions[4])
+    const rejected = validateBank(fillInV1)
+    expect(rejected.ok).toBe(false)
+    if (!rejected.ok) {
+      expectIssue(rejected.errors, {
+        code: 'INVALID_QUESTION_TYPE',
+        path: '$.questions[4].type',
+        questionId: 'demo-ch02-003',
+      })
+    }
+
+    const emptyFillAnswer = cloneDemoV2Bank()
+    emptyFillAnswer.questions[4].answer = '   '
+    const emptyResult = validateBank(emptyFillAnswer)
+    expect(emptyResult.ok).toBe(false)
+    if (!emptyResult.ok) {
+      expectIssue(emptyResult.errors, {
+        code: 'EMPTY_VALUE',
+        path: '$.questions[4].answer',
+        questionId: 'demo-ch02-003',
+      })
+    }
   })
 
   it('rejects a wrong format and invalid id format', () => {

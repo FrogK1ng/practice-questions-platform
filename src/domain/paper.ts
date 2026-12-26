@@ -1,4 +1,9 @@
-import type { Bank, Question, QuestionType } from './bank'
+import {
+  isSelfAssessedQuestion,
+  type Bank,
+  type Question,
+  type QuestionType,
+} from './bank'
 import {
   validatePaperBlueprint,
   validatePaperBlueprintReferences,
@@ -283,7 +288,7 @@ export function isExamResponseComplete(
   question: Question,
   response: UserResponse,
 ): boolean {
-  if (question.type === 'short_answer') {
+  if (isSelfAssessedQuestion(question)) {
     return typeof response === 'string' && response.trim() !== ''
   }
   if (question.type === 'multiple_choice') {
@@ -308,9 +313,10 @@ function examQuestionPoints(exam: PaperExam): Map<string, number> {
 
 /**
  * Compute score and counts from stored exam answers. Only the current
- * self-assessment is used for short answers: 会 earns full points, 模糊/不会
- * earn zero. Pending self-assessments are reported so the UI never presents a
- * partial score as final.
+ * self-assessment is used for reference-answer questions (fill-in-the-blank
+ * and short-answer): 会 earns full points, 模糊/不会 earn zero. Pending
+ * self-assessments are reported so the UI never presents a partial score as
+ * final.
  */
 export function summarizePaperExam(exam: PaperExam, bank: Bank): PaperExamSummary {
   const questionById = new Map(bank.questions.map((question) => [question.id, question]))
@@ -376,9 +382,10 @@ export function summarizePaperExam(exam: PaperExam, bank: Bank): PaperExamSummar
 }
 
 /**
- * Lock answers and record objective outcomes. Short answers are deliberately
- * left unassessed for the post-submit reference/self-assessment flow. The
- * repository commits the exam update and these learning outcomes atomically.
+ * Lock answers and record objective outcomes. Reference-answer questions are
+ * deliberately left unassessed for the post-submit reference/self-assessment
+ * flow. The repository commits the exam update and these learning outcomes
+ * atomically.
  */
 export function submitPaperExam(
   exam: PaperExam,
@@ -418,8 +425,9 @@ export function submitPaperExam(
 }
 
 /**
- * Apply a post-submit short-answer self-assessment. The reference/review UI
- * calls this only after submission and only while the answer has a response.
+ * Apply a post-submit reference-answer self-assessment. The reference/review
+ * UI calls this only after submission and only while the answer has a
+ * response. The exported name is kept for existing callers and stored data.
  */
 export function assessPaperShortAnswer(
   exam: PaperExam,
@@ -429,15 +437,15 @@ export function assessPaperShortAnswer(
   assessedAt: string,
 ): { exam: PaperExam; outcome: PaperOutcomeInput } {
   if (exam.submittedAt === undefined) {
-    throw new Error('交卷后才能自评简答题。')
+    throw new Error('交卷后才能完成参考答案自评。')
   }
   const question = bank.questions.find((item) => item.id === questionId)
-  if (question === undefined || question.type !== 'short_answer') {
-    throw new Error('这不是当前试卷中的简答题。')
+  if (question === undefined || !isSelfAssessedQuestion(question)) {
+    throw new Error('这不是当前试卷中可自评的题目。')
   }
   const answer = exam.answers[questionId]
   if (answer === undefined || !isExamResponseComplete(question, answer.response)) {
-    throw new Error('未作答的简答题不能自评。')
+    throw new Error('未作答的题目不能自评。')
   }
   if (answer.selfAssessment !== undefined) {
     throw new Error('这道题已经自评过了。')

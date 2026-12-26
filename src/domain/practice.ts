@@ -1,7 +1,9 @@
 import {
   QUESTION_TYPES,
+  isSelfAssessedQuestion,
   type Bank,
   type Chapter,
+  type FillBlankQuestion,
   type Question,
   type QuestionType,
   type ShortAnswerQuestion,
@@ -104,7 +106,10 @@ export interface PracticeSummary {
   needsReview: number
 }
 
-export type ObjectiveQuestion = Exclude<Question, ShortAnswerQuestion>
+export type ObjectiveQuestion = Exclude<
+  Question,
+  ShortAnswerQuestion | FillBlankQuestion
+>
 
 function compareText(left: string, right: string): number {
   if (left < right) return -1
@@ -117,7 +122,7 @@ function compareChapter(left: Chapter, right: Chapter): number {
 }
 
 export function isObjectiveQuestion(question: Question): question is ObjectiveQuestion {
-  return question.type !== 'short_answer'
+  return !isSelfAssessedQuestion(question)
 }
 
 function matches(

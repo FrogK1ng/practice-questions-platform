@@ -4,14 +4,15 @@
 
 ## 1. 当前阶段（2026-12-26）
 
-- 第一版实施中，当前应用版本 **v0.1.6**（2026-12-26；`package.json` 与 `src/data/releases.ts` 一致）。已完成的四个垂直切片：
+- 第一版实施中，当前应用版本 **v0.1.7**（2026-12-26；`package.json` 与 `src/data/releases.ts` 一致）。已完成的四个垂直切片：
   1. Vite + React + TypeScript 工程、题库 JSON 导入、整文件校验、IndexedDB 本地保存、导入结果与同科目更新确认。
   2. 按题型 / 章节 / 知识点选择范围（OR within / AND across、实时命中题量）、顺序练习、客观题判分（多选集合完全一致）、简答参考答案与自评、就地反馈、断点续练、本轮小结、只重做错题与本地错题记录。
   3. 倒序 / 乱序 / 自定义顺序练习，以及错题本页面（按科目、题型、章节、知识点筛选、重做单题、只刷当前错题、标记已掌握、移出错题本与本地持久化）。
   4. 按条件快速随机组卷、v1 试卷蓝图严格校验与本地保存、抽题 / 缺题报告、考试模式作答与刷新续答、交卷判分、简答自评、成绩与逐题复盘、考试结果回写错题记录。
-- 体验改进：本地题库浏览与手动“已做”标记（作答 / 自评自动标记，v3→v4 回填）；随机组卷、已保存蓝图和选择练习范围默认排除已做题目，两页都可“无视已做标记”；右上角设置可按操作录入 / 更改 / 清除八种快捷键（下一题、提交答案、选项 A–D、判断题正确 / 错误；全部默认未绑定；v0.1.6 起下一题 ↔ 提交答案、选择题选项 ↔ 判断题动作可共用按键，但会同时可用的操作仍冲突）、关闭雪花（默认开启）。首页有“查看 JSON 格式要求”导入说明与示例下载，版本更新公告可查看 v0.1.0–v0.1.6 的日期、新增功能与修复记录。不要把这些行为回改成默认绑定快捷键、默认隐藏雪花或默认不排除已做题；普通练习的忽略开关只影响本次，不修改标记、已有会话或试卷。
+- 体验改进：本地题库浏览与手动“已做”标记（作答 / 自评自动标记，v3→v4 回填）；随机组卷、已保存蓝图和选择练习范围默认排除已做题目，两页都可“无视已做标记”；右上角设置可按操作录入 / 更改 / 清除八种快捷键（下一题、提交答案、选项 A–D、判断题正确 / 错误；全部默认未绑定；v0.1.6 起下一题 ↔ 提交答案、选择题选项 ↔ 判断题动作可共用按键，但会同时可用的操作仍冲突）、关闭雪花（默认开启）。首页有“查看 JSON 格式要求”导入说明与示例下载，版本更新公告可查看 v0.1.0–v0.1.7 的日期、新增功能与修复记录。不要把这些行为回改成默认绑定快捷键、默认隐藏雪花或默认不排除已做题；普通练习的忽略开关只影响本次，不修改标记、已有会话或试卷。
+- **独立填空题**：`fill_blank` 是第五个题型（v0.1.7），不再混入简答题；与简答一样是文本题，提交后对照参考答案自评，不自动判分。练习范围、错题本、题库、组卷和蓝图均按题型筛选它；不要退回为 `short_answer`。题库包 schemaVersion 2 才允许 `fill_blank`，schemaVersion 1 仍可导入但只支持原来的四种题型。IndexedDB 为 v5：打开数据库时把旧版 `banks` 中 `schemaVersion:1` 且题目标签首项为“填空题”的 `short_answer` 迁移成 `fill_blank` 并把该题库升到 v2；其余简答不动。练习 / 考试统计里的自评标签统一叫“参考自评”。
 - 可用本地 Docker Desktop 托管静态前端：执行 `docker compose up -d --build`，固定访问 `http://127.0.0.1:8088/`。镜像只有 Nginx 与 `dist/`，不包含 `private/`；没有后端或服务端存储，浏览器 IndexedDB 数据仍按访问源隔离，Docker 不会自动导入题库。
-- 真实资料已按 D-008 在 `private/` 内离线归一化为 v1 JSON，并通过导入器和生产构建浏览器导入验证；脚本、报告和规范化 JSON 都只在 `private/` 中。详情见 README 与 D-008。
+- 真实资料已按 D-008（v0.1.7 更新）在 `private/` 内离线归一化为 v2 JSON，填空题为独立 `fill_blank`；脚本、报告和规范化 JSON 都只在 `private/` 中。详情见 README 与 D-008。
 - 尚未实现：作答统计页与薄弱项、删除科目、进度备份导出、强制倒计时 / 到点交卷、多次考试历史、蓝图的可视化多节编辑与重命名 / 复制 / 导出、应用内 AI、富文本 Markdown 渲染、错题归档 / 手动恢复；这些留待后续垂直切片。
 - 项目所有者已于 2026-12-25 确认按文档默认建议推进（D-001–D-007 及 PRODUCT Q1–Q8 的默认假设）；只有会影响数据格式、范围或需看真实样本决定的新问题才先停下来确认。
 - 导入器只接收规范化 JSON，不解析 Word / PDF。转换规则以 D-008 为准，原始资料和产物不得移出 `private/`；不能把真实题干、答案、解析或其摘录写进公开测试、快照、文档或构建产物。
@@ -39,7 +40,7 @@
 1. **真实题库不进公开仓库。** 默认只使用 `private/`（已忽略）或示例题；不要把教材原文、老师答案、扫描件或用户个人数据写进公开文件、测试快照或提交历史。
 2. **AI 只生成组卷蓝图，不编题。** 题目、选项、答案、解析必须来自题库原文；不虚构 `id`，不自动把模型文本写入题库，不在未经确认时接入外部模型 API 或后端。
 3. **`id` 是稳定身份。** 不随文本修订、数组排序或重新导入而改变；不把进度绑定到题号下标、题干文本或章节位置。
-4. **客观题自动判分，简答题自评。** 多选题第一版集合完全一致才正确；简答题不伪造自动评分。答错要在题目下方就地显示正确答案与解析：练习时提交后立即显示，考试模式交卷后显示。
+4. **客观题自动判分，简答题与填空题自评。** 多选题第一版集合完全一致才正确；简答题 / 填空题不伪造自动评分，提交后显示参考答案并自评。答错要在题目下方就地显示正确答案与解析：练习时提交后立即显示，考试模式交卷后显示。
 5. **整文件校验、原子导入。** 有无效字段或引用时不得部分导入，错误需能定位到题目 / 字段；题量不足组卷时不得减题、凑题或重复。
 6. **克制范围。** 未经用户确认，不增加账号、后端、云同步、排行榜、社区、OCR、应用内 AI、原生安装包或大型依赖。先完成当前可验收的垂直小功能。
 7. **事实与验证优先。** 不声称“已完成 / 已通过 / 已验证”，除非实际运行过相应检查；不能运行的说明原因。不要把未执行的事写成已完成。
@@ -81,7 +82,7 @@
 
 ## 7. 技术约束（已确认）
 
-项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 4（升级保留旧 store），含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams`、`questionMarks` store；`banks` 记录为 `storageVersion: 1`，练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1），蓝图 / 试卷 / 已做标记记录为 `storageVersion: 1`。快捷键与雪花偏好保存在 `localStorage` 的 `practice-questions-platform.settings.v1`（键名沿用旧名；内部 schema v2，`shortcuts` 含八个动作，默认全部 `null`，`snowEnabled: true`；读取 v1 时保留旧下一题快捷键与雪花偏好并补齐新字段）。Docker 部署是静态前端的多阶段镜像（`node:20-alpine` 构建 → `nginx:1.27-alpine` 托管），只绑定 `127.0.0.1:8088`，不改变本地存储与数据格式。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
+项目所有者已确认 [DECISIONS.md 的 D-007](docs/DECISIONS.md#d-007-技术栈vite--react--typescript-的单页应用)。实际落地：npm、Vite 7.3.8、React 19.3.1、TypeScript 5.9.3、Vitest 4.1.12、Testing Library + jsdom + fake-indexeddb、Playwright 1.66.1（系统 Chrome）；样式为手写 CSS，无状态管理或 UI 组件库；IndexedDB 数据库 `practice-questions-platform` 为版本 5（升级保留旧 store），含 `banks`、`practiceSessions`、`learningRecords`、`paperBlueprints`、`paperExams`、`questionMarks` store；`banks` 记录为 `storageVersion: 1`（内嵌 `bank.schemaVersion` 可为 1 或 2），练习会话与学习记录为 `storageVersion: 2`（读取时自动迁移旧版本 1），蓝图 / 试卷 / 已做标记记录为 `storageVersion: 1`。题库包 schemaVersion 2 新增 `fill_blank`，支持校验 schemaVersion 1 与 2（v1 只允许原四题型）。快捷键与雪花偏好保存在 `localStorage` 的 `practice-questions-platform.settings.v1`（键名沿用旧名；内部 schema v2，`shortcuts` 含八个动作，默认全部 `null`，`snowEnabled: true`；读取 v1 时保留旧下一题快捷键与雪花偏好并补齐新字段）。Docker 部署是静态前端的多阶段镜像（`node:20-alpine` 构建 → `nginx:1.27-alpine` 托管），只绑定 `127.0.0.1:8088`，不改变本地存储与数据格式。后续不要为小功能引入后端、账号、云同步或重量级依赖；影响范围或维护方式的选择先记入 DECISIONS。
 
 ## 8. 目录速查
 
@@ -98,6 +99,7 @@ docs/
   GITHUB_SETUP.md       仓库地址、推送记录与提交前检查
   examples/
     demo-bank.json      四种题型的原创示例题
+    demo-bank-v2.json   含填空题的五种题型 v2 示例
     demo-paper.json     试卷蓝图示例
 public/
   favicon.svg
@@ -138,10 +140,10 @@ src/
     paper.ts            组卷抽题、种子随机、考试判分与自评
     *.test.ts           对应单元测试
   data/
-    releases.ts         版本更新公告数据（当前 v0.1.6，含 v0.1.0–v0.1.5）
+    releases.ts         版本更新公告数据（当前 v0.1.7，含 v0.1.0–v0.1.6）
     releases.test.ts    版本顺序与 package.json 同步校验
   storage/
-    database.ts         IndexedDB v4 升级（回填已做标记）与 store 定义
+    database.ts         IndexedDB v5 升级（回填已做标记并把旧填空题从简答中拆出）与 store 定义
     bankRepository.ts   本地题库存储（记录版本 1）
     practiceRepository.ts 练习会话与错题学习记录（记录版本 2，读取时迁移 v1）
     paperRepository.ts  蓝图、试卷与考试提交（记录版本 1）

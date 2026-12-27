@@ -250,7 +250,7 @@ export function SettingsDialog({
             <p className="kicker">SETTINGS / 设置</p>
             <h2 id={titleId}>设置</h2>
             <p className="settings-dialog__lede">
-              自定义练习与考试中的键盘操作、冬季外观；只影响当前浏览器，不会改动题库或学习记录。
+               自定义练习与考试中的键盘操作、冬季外观；只影响当前设备，不会改动题库或学习记录。
             </p>
           </div>
           <button type="button" className="small-button" onClick={onClose}>
@@ -376,7 +376,7 @@ export function SettingsDialog({
         </section>
 
         <p className="settings-dialog__foot">
-          设置只保存在当前浏览器；清除站点数据会让设置恢复默认。快捷键设置不会影响题库、已做标记、错题、蓝图与试卷数据。
+           设置只保存在当前设备；清除本地数据会让设置恢复默认。快捷键设置不会影响题库、已做标记、错题、蓝图与试卷数据。
         </p>
       </section>
     </div>

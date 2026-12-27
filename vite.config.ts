@@ -2,6 +2,9 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
+  // Relative asset URLs work both on a root/subpath static host and inside
+  // the Tauri custom protocol. The app has no client-side URL router.
+  base: './',
   plugins: [react()],
   server: {
     fs: {

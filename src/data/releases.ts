@@ -15,6 +15,19 @@ export interface ReleaseNote {
  */
 export const RELEASES: ReleaseNote[] = [
   {
+    version: 'v0.1.9',
+    date: '2026-12-27',
+    title: 'Windows 桌面版与 GitHub Releases',
+    summary: '新增可直接下载安装的 Tauri Windows 桌面版；不用 Docker Desktop、Node.js 或 Rust，后续通过 GitHub Releases 或自动化构建继续发布。',
+    features: [
+      '新增 Tauri v2 桌面壳（Windows x64），把现有 React 前端原样打包为本地应用；安装后从开始菜单或桌面图标打开“刷题平台”，离线可用。',
+      '新增 GitHub Actions 自动发布流程：推送 v* 标签或手动触发后，在 Windows runner 上构建 NSIS 安装包并附到 GitHub Release。后续更新同一套前端代码、升级版本并重新发布即可。',
+      '桌面版不需要 Docker Desktop、Node.js 或 Rust；与浏览器 / Docker 版一样只把题库与进度保存在本机，但桌面版的 WebView2 数据目录独立，不与浏览器中的 127.0.0.1:8088 共享数据。',
+      '前端构建资源改为相对路径，构建产物更适合 Tauri 以及子路径静态托管；界面中的本地存储提示统一为“当前设备”，补充桌面下载、安装、更新、从源码构建和故障排查说明。',
+    ],
+    fixes: [],
+  },
+  {
     version: 'v0.1.8',
     date: '2026-12-27',
     title: '选项乱序、AI 复制说明与自评快捷键',

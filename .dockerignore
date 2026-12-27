@@ -12,3 +12,5 @@ private
 **/private
 *.private.*
 **/*.private.*
+# The Docker image only serves the web build; the Tauri target is not build input.
+src-tauri

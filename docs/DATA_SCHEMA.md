@@ -2,11 +2,11 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | v0.1.8 |
+| 版本 | v0.1.9 |
 | 更新日期 | 2026-12-26 |
 | 覆盖范围 | 题库包导入格式（`schemaVersion: 1` / `2`）、试卷蓝图格式（`schemaVersion: 1`） |
 
-本文定义两类可交换数据：**题库包**和**试卷蓝图**。浏览器内部保存的答题进度、错题本、当前练习会话不在这两类文件中，见第 4 节。完整可运行示例：
+本文定义两类可交换数据：**题库包**和**试卷蓝图**。浏览器或桌面版 WebView2 内部保存的答题进度、错题本、当前练习会话不在这两类文件中，见第 4 节。完整可运行示例：
 
 - [示例题库 demo-bank.json](examples/demo-bank.json)
 - [v2 示例题库 demo-bank-v2.json](examples/demo-bank-v2.json)（含填空题）
@@ -259,6 +259,8 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 
 本地 Docker Desktop 部署只提供静态页面，不新增 store、数据卷或服务端存储；数据仍只存在用户浏览器的 IndexedDB 中，并遵循同源隔离（协议 + 主机名 + 端口必须一致）。`http://127.0.0.1:8088/`、`http://127.0.0.1:4173/` 与 `http://localhost:5173/` 各自独立；换浏览器配置、换地址或使用无痕窗口都看不到之前的数据，也不会自动导入题库。
 
+v0.1.9 的 Tauri 桌面版不改变题库包、蓝图或 IndexedDB / localStorage 的任何字段和版本号，仍使用上面的数据库 / `storageVersion` / schema v3 设置；它只是把同一前端放进 Windows WebView2 的独立数据目录。桌面版与浏览器（包括 `127.0.0.1:8088`）的数据互不可见，也不能把浏览器中的 IndexedDB 直接当作桌面版数据使用；需要重新导入题库 JSON，进度 / 错题 / 设置也不互通。桌面版的数据生命周期随当前 Windows 用户的应用数据目录，不存进安装目录，也不是服务器存储。
+
 ### 4.1 `banks`
 
 - `keyPath: 'subjectId'`
@@ -289,7 +291,7 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 - 仍存在题目的已答记录与自评保留；`learningRecords` 不会被重新导入清空（被删除题目的记录也保留，便于以后恢复或清理）。
 - 当前试卷不自动改写：若题库更新导致 `paperExams` 引用的题目不存在，组卷中心会把它标记为无法继续，要求重新生成一份试卷（生成同科新卷会替换旧试卷）。
 - `questionMarks` 不会随重新导入被清空；只把仍存在于当前题库中的 id 用于题库统计 / 组卷排除，已删除题目的旧标记保留以便恢复。
-- 这些运行时数据只在当前浏览器。尚未提供备份导出 / 导入；以后提供时必须重新校验并定义版本迁移策略，不得把学习数据上传或静默提交到仓库。
+- 这些运行时数据只在当前浏览器或桌面版 WebView2 数据目录。尚未提供备份导出 / 导入；以后提供时必须重新校验并定义版本迁移策略，不得把学习数据上传或静默提交到仓库。
 - 题目答案在前端可见是即时判分的必然结果；这是个人练习工具，不是安全考试系统。
 
 ### 4.5 `paperBlueprints`
@@ -324,7 +326,7 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 - `ShortcutBindings` 固定包含十一个动作，每项为 `KeyShortcut | null`：`nextQuestion`（下一题）、`submitAnswer`（提交答案；文字题即“提交并查看参考答案”）、`optionA`、`optionB`、`optionC`、`optionD`（选择题选项；未乱序时按原选项 id 的字母优先，缺失时按第一个至第四个选项位置回退；启用 `optionOrders` 时 A–D 对应当前显示的第 1–4 个选项，即选回顺序数组中该位置的原始选项 id）、`trueAnswer`（判断“正确”）、`falseAnswer`（判断“错误”）、`selfKnown`、`selfFuzzy`、`selfUnknown`（参考答案自评“会 / 模糊 / 不会”，v0.1.8 新增，适用于练习提交后和考试交卷后的复盘页，可首次自评或改评）。默认十一项全部为 `null`，`snowEnabled: true`。
 - `KeyShortcut`：`{ key: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }`。`key` 为规范化后的 `KeyboardEvent.key`（字符小写、空格为 `Space`）；修饰键单独不能作为绑定，`Tab` 和 `Esc` 不参与绑定。
 - 同一组合键可在**不会同时启用**的动作间共用：`nextQuestion` ↔ `submitAnswer`（练习未提交时只有提交可用、提交后只有下一题可用；考试没有单题提交）；任意选择题选项（`optionA`–`optionD`）↔ 任意判断题动作（`trueAnswer` / `falseAnswer`，题型互斥）；v0.1.8 起任意自评动作（`selfKnown` / `selfFuzzy` / `selfUnknown`）可与 `submitAnswer`（文字题提交前后阶段互斥）、任意选择题选项或任意判断题动作（文字题与客观题不会同题出现）共用。会同时可用的操作仍视为冲突，例如选项 A 与选项 B、正确与错误、提交答案与选项 A、下一题与选项 A；自评三键彼此不能共用，自评与下一题也不能共用（自评后下一题可能可用，且自评仍可用于改评）。设置弹窗录入冲突键时会把冲突的原动作改为 `null` 并提示；可共用的绑定则保留。`isShortcutBindings` 用同一规则校验；冲突的同键绑定、缺字段、未知版本、键对象形状错误或损坏值视为无效并回退默认值。
-- 迁移：旧 v1 值 `{ storageVersion: 1, nextQuestionShortcut: KeyShortcut | null, snowEnabled: boolean }` 在读取时自动迁移到当前 schema，保留 `nextQuestionShortcut` 到 `shortcuts.nextQuestion` 和原 `snowEnabled`，其余十个快捷键为 `null`；旧 v2 值（`storageVersion: 2`，八动作 `shortcuts`）保留原有八个绑定与 `snowEnabled`，新三个自评快捷键为 `null`；下次保存写回 v3。该 schema 只是浏览器偏好，不影响 IndexedDB 的题库与学习数据。
+- 迁移：旧 v1 值 `{ storageVersion: 1, nextQuestionShortcut: KeyShortcut | null, snowEnabled: boolean }` 在读取时自动迁移到当前 schema，保留 `nextQuestionShortcut` 到 `shortcuts.nextQuestion` 和原 `snowEnabled`，其余十个快捷键为 `null`；旧 v2 值（`storageVersion: 2`，八动作 `shortcuts`）保留原有八个绑定与 `snowEnabled`，新三个自评快捷键为 `null`；下次保存写回 v3。该 schema 只是客户端本地偏好（浏览器或桌面版 WebView2），不影响 IndexedDB 的题库与学习数据。
 
 ## 5. 版本与兼容
 

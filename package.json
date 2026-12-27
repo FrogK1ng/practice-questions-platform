@@ -1,7 +1,7 @@
 {
   "name": "practice-questions-platform",
   "private": true,
-  "version": "0.1.8",
+  "version": "0.1.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "desktop:icon": "tauri icon public/favicon.svg",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
     "docker:ps": "docker compose ps"
@@ -25,6 +28,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "2.13.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",

@@ -1506,7 +1506,7 @@ describe('App experience improvements', () => {
     expect(screen.getAllByRole('heading', { level: 3, name: '修复' })).toHaveLength(
       RELEASES.length,
     )
-    expect(screen.getByText(/当前版本是 v0\.1\.8/)).toBeTruthy()
+    expect(screen.getByText(/当前版本是 v0\.1\.9/)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: /返回首页/ }))
     await screen.findByText(/还没有导入题库/)

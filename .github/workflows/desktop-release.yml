@@ -1,0 +1,51 @@
+name: Build Windows desktop installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and publish Windows installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: '刷题平台 v__VERSION__'
+          releaseBody: |
+            从下方 Assets 下载 Windows x64 安装包（文件名以 `_x64-setup.exe` 结尾），双击安装后打开“刷题平台”。无需 Docker Desktop、Node.js 或 Rust。
+
+            安装包目前未做代码签名，Windows SmartScreen 可能提示“已保护你的电脑”；选择“更多信息 → 仍要运行”即可继续。首次使用按应用内提示导入自己的题库 JSON；题库、练习进度、错题和设置只保存在当前设备。
+
+            更新时下载新的安装包覆盖安装即可。当前发布流程只生成 Windows x64 安装包。
+          releaseDraft: false
+          prerelease: false
+          args: --bundles nsis

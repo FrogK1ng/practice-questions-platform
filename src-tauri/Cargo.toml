@@ -1,0 +1,21 @@
+[package]
+name = "shuati"
+version = "0.1.9"
+description = "Local-first practice questions platform desktop app"
+authors = ["FrogK1ng"]
+license = ""
+repository = "https://github.com/FrogK1ng/practice-questions-platform"
+edition = "2024"
+rust-version = "1.92"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "shuati_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.1", features = [] }

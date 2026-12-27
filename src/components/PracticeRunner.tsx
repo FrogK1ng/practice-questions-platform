@@ -981,7 +981,7 @@ function PracticeSummary({
           </button>
         </div>
         <p className="field-hint">
-          错题记录按“科目 id + 题目 id”保存在此浏览器；再次练习同一范围不会丢失。
+           错题记录按“科目 id + 题目 id”保存在当前设备；再次练习同一范围不会丢失。
         </p>
       </section>
     </main>

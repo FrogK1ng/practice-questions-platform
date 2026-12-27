@@ -1,9 +1,22 @@
 # 刷题平台（暂定名）
 
-一个面向自建题库的本地优先刷题 Web 应用：导入题库、答案和解析，按科目 / 题型 / 章节 / 知识点练习，自动收集错题，并支持按结构组卷。
+一个面向自建题库的本地优先刷题应用（网页 / Windows 桌面版）：导入题库、答案和解析，按科目 / 题型 / 章节 / 知识点练习，自动收集错题，并支持按结构组卷。
 
-> **当前阶段：第一版实施中（v0.1.8，2026-12-27）。**
-> 已完成四个垂直切片：①题库 JSON 导入、严格校验、本地保存与结果核对；②范围选择与顺序练习；③倒序 / 乱序 / 自定义练习与错题本；④随机组卷、试卷蓝图导入与考试模式（交卷判分、简答自评、逐题复盘）。体验改进已包括：题库浏览与已做标记、组卷和练习范围默认跳过已做、下一题 / 提交 / 选项 / 判断题 / 参考答案自评快捷键（上下文互斥的操作可共用按键）、可关闭的冬季雪花、首页版本更新公告与题库 JSON 格式说明（可一键复制给 AI）、独立的填空题题型、练习与组卷的选择题选项乱序，以及可改评的参考自评。界面统计与备份导出等仍在后续切片。
+> **当前阶段：第一版实施中（v0.1.9，2026-12-27）。**
+> 已完成四个垂直切片：①题库 JSON 导入、严格校验、本地保存与结果核对；②范围选择与顺序练习；③倒序 / 乱序 / 自定义练习与错题本；④随机组卷、试卷蓝图导入与考试模式（交卷判分、简答自评、逐题复盘）。体验改进已包括：题库浏览与已做标记、组卷和练习范围默认跳过已做、下一题 / 提交 / 选项 / 判断题 / 参考答案自评快捷键（上下文互斥的操作可共用按键）、可关闭的冬季雪花、首页版本更新公告与题库 JSON 格式说明（可一键复制给 AI）、独立的填空题题型、练习与组卷的选择题选项乱序，以及可改评的参考自评。**v0.1.9 起提供 Windows 桌面安装包，可通过 GitHub Releases 下载**；网页版仍可本机 Docker、源码或静态托管运行。界面统计与备份导出等仍在后续切片。
+
+## 只想直接使用：下载 Windows 桌面版
+
+普通使用者不需要 Docker Desktop、Node.js 或 Rust：
+
+1. 打开 GitHub 的 [最新 Release](https://github.com/FrogK1ng/practice-questions-platform/releases/latest)。
+2. 在 Assets 下载最新的 `刷题平台_x.x.x_x64-setup.exe`（例如 v0.1.9 的 `刷题平台_0.1.9_x64-setup.exe`）。
+3. 双击安装并打开“刷题平台”，在应用里导入自己的题库 JSON。安装按当前用户进行，不需要管理员权限；首次启动遇到 SmartScreen 未签名提示时，确认来自本仓库 Release 后选择“更多信息 → 仍要运行”。
+4. 桌面版不需要联网使用（缺少 WebView2 时安装程序可能联网获取运行时），题库、进度、错题和设置都只保存在当前电脑的桌面应用数据中。
+
+**桌面版与浏览器版的数据不互通**：桌面版使用自己的 WebView2 数据目录，与 `http://127.0.0.1:8088/` 等浏览器地址分开保存。切换到桌面版后需要重新导入题库 JSON，原浏览器里的练习进度不会自动迁移。完整下载、安装、升级、开发与故障排查说明见 [Windows 桌面版说明](docs/DESKTOP.md)。
+
+> 如果 Release 链接打不开或提示 404，说明仓库目前还没有公开，或当前 GitHub 账号没有权限；需要仓库所有者把仓库改成 Public，或把你加为协作者后再下载。
 
 ## 当前可用
 
@@ -64,13 +77,13 @@
 - 在练习范围页，自定义已选列表里若含有已做题目，未勾选“无视已做标记”时会被排除出本次作答；重新勾选不会自动恢复此前被移除的项，可在候选中重新加入。进入已有未完成练习仍可继续原来的题目与进度。
 - 右上角“设置”按操作提供 **11 个快捷键**：下一题、提交答案、单选题 / 多选题的选项 A / B / C / D、判断题“正确 / 错误”、自评“会 / 模糊 / 不会”，全部默认未绑定。每一项都可以“录入 / 更改 / 清除”，支持单个按键或 Ctrl / Alt / Shift / Win 组合键；Esc 取消录入，Tab 与 Esc 不能绑定。**不会同时启用的操作可以共用一个按键**：下一题与提交答案；提交答案与三个自评结果；自评结果与选择题选项 / 判断题；选择题选项与判断题。会同时可用的操作不能共用，例如三个自评结果彼此之间、自评与下一题（自评后仍可能改评）、选项 A 与选项 B、正确与错误、提交答案与选项 A、下一题与选项 A；录入冲突键会自动从原操作清除并提示。下一题用于练习、考试作答和考试复盘；提交答案只在练习里生效；自评快捷键在练习提交后和考试交卷后的复盘页生效，可用来首次自评或改评；选项和判断题快捷键在练习与考试作答中生效，启用选项乱序时 A–D 对应当前显示字母。焦点在文字输入中时不抢占普通输入，文字题要直接在输入框里提交需使用带 Ctrl / Alt / Win 的提交快捷键；按钮 / 选项上的空格、回车和单选组方向键仍保留原生操作；动作不可用或已作答锁定时不触发。设置后对应按钮的 `aria-keyshortcuts` 会标出绑定。
 - **冬季雪花**默认开启，是覆盖全页、不可点击且对辅助技术隐藏的淡雪花动画；可在设置中关闭并记住。系统启用“减少动态效果”时自动隐藏。设置保存在当前浏览器 `localStorage`（不是题库数据）；清除站点数据会恢复默认。
-- **版本更新公告**：首页原来的切片提示卡改为当前版本的公告卡，显示版本号、日期、标题和摘要；点击进入公告页，按时间倒序列出各版本的版本号、日期、新增功能和修复记录（没有修复项的版本会明确写“本版暂无修复记录”）。当前是 `v0.1.8`，历史记录从 `v0.1.0` 到 `v0.1.7`。版本数据源是 `src/data/releases.ts`，版本号与 `package.json` 一致，并有测试检查。
+- **版本更新公告**：首页原来的切片提示卡改为当前版本的公告卡，显示版本号、日期、标题和摘要；点击进入公告页，按时间倒序列出各版本的版本号、日期、新增功能和修复记录（没有修复项的版本会明确写“本版暂无修复记录”）。当前是 `v0.1.9`，历史记录从 `v0.1.0` 到 `v0.1.8`。版本数据源是 `src/data/releases.ts`，版本号与 `package.json` 一致，并有测试检查。
 
 **尚未实现**：作答统计页与薄弱项、删除科目、进度备份导出、强制倒计时 / 到点交卷、多次考试历史、在应用内可视化编辑多节蓝图（重命名 / 复制 / 导出）、应用内 AI 组卷；不内置题目编辑器，也不解析 Word / PDF。题干 / 选项 / 答案 / 解析中的 Markdown 目前按纯文本安全显示（未渲染富文本或 HTML）。错题归档与手动恢复也尚未实现。
 
-## 快速开始
+## 快速开始（浏览器 / 源码）
 
-环境：Node.js >= 20.19.0；本片使用 Node 20.20.0、npm 10.8.2 验证。浏览器端测试默认使用本机 Chrome。
+环境：Node.js >= 20.19.0；本片使用 Node 20.20.0、npm 10.8.2 验证。浏览器端测试默认使用本机 Chrome。运行或重新构建桌面版还需要 Rust 稳定版和 Windows MSVC 构建工具，见 [Windows 桌面版说明](docs/DESKTOP.md)。
 
 ```powershell
 npm install
@@ -104,6 +117,9 @@ docker compose up -d --build
 | `npm run build` | 类型检查并生成生产构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建（默认 `http://127.0.0.1:4173`） |
 | `npm run check` | 依次执行类型检查、单元 / 组件测试和生产构建 |
+| `npm run desktop:dev` | 启动 Vite 开发地址并打开 Tauri Windows 桌面窗口（需 Rust / MSVC） |
+| `npm run desktop:build` | 构建 Windows x64 NSIS 桌面安装包到 `src-tauri/target/release/bundle/nsis/` |
+| `npm run desktop:icon` | 从 public/favicon.svg 重新生成 Tauri 图标 |
 | `npm run docker:up` | 构建镜像并在后台启动 Docker 容器（`http://127.0.0.1:8088/`） |
 | `npm run docker:down` | 停止并移除容器与 Compose 网络（镜像和浏览器数据保留） |
 | `npm run docker:ps` | 查看 Docker 容器状态与健康检查 |
@@ -122,7 +138,9 @@ npx playwright test
 ```text
 Dockerfile               Node 构建阶段 + Nginx 运行阶段
 compose.yaml             本地 Docker 服务与 127.0.0.1:8088 端口
-.dockerignore            不把 private、依赖和构建输出送进 Docker 上下文
+.dockerignore            不把 private、依赖、构建输出和 src-tauri 送进 Docker 上下文
+.github/
+  workflows/desktop-release.yml  v* 标签 / 手动触发：构建 Windows 安装包并发布 GitHub Release
 docker/
   nginx.conf             静态托管、健康检查与缓存策略
 docs/
@@ -130,6 +148,7 @@ docs/
   DATA_SCHEMA.md        题库包 / 试卷蓝图 / 当前运行时存储的数据契约
   DECISIONS.md          决策与实施记录
   GITHUB_SETUP.md       仓库地址、推送记录与提交前检查
+  DESKTOP.md            Windows Tauri 桌面版的下载 / 安装 / 开发 / 发布说明
   examples/
     demo-bank.json      四种题型的原创示例题
     demo-bank-v2.json   含填空题的五种题型 v2 示例
@@ -176,8 +195,9 @@ src/
     *.test.ts           对应单元测试
   data/
     importGuidePrompt.ts 给 AI 的完整题库 JSON 要求与示例提示词
-    releases.ts         版本更新公告数据（v0.1.0–v0.1.8）
+    releases.ts         版本更新公告数据（v0.1.0–v0.1.9）
     releases.test.ts
+    desktopConfig.test.ts Tauri / Cargo / package 版本与发布配置校验
   storage/
     database.ts          IndexedDB v5 升级（保留旧数据、回填已做标记、拆分填空题）与 store 定义
     bankRepository.ts   本地题库（存储记录版本 1）
@@ -194,6 +214,7 @@ tests/e2e/
   practice.spec.ts      Chrome 桌面 / 移动视口练习、四种模式、错题本与刷新恢复测试
   paper.spec.ts         Chrome 桌面 / 移动视口蓝图、组卷、考试与刷新恢复测试
   experience.spec.ts    Chrome 桌面 / 移动视口快捷键、雪花、题库标记、练习排除、版本公告与导入说明测试
+src-tauri/               Tauri v2 桌面壳（Cargo.toml、tauri.conf.json、Rust 入口、桌面应用图标）
 private/                真实题库、转换脚本、规范化 JSON（被忽略，不进入仓库）
 index.html
 vite.config.ts
@@ -206,9 +227,9 @@ package-lock.json
 ## 重要约定与数据边界
 
 - **真实题库不进公开仓库。** 教材习题、老师答案和扫描件只放在 `private/`（已被 `.gitignore` 忽略）或独立私有仓库。Vite 开发服务器通过 `server.fs.deny` 屏蔽 `private/` 和 `*.private.*`；生产构建只包含 `src/` 引用的资源，不读取也不打包 `private/`。
-- **Docker 只托管静态前端。** 镜像的运行阶段只有 Nginx 与 `dist/`；`.dockerignore` 排除 `private/`、`*.private.*`、依赖与构建输出。浏览器数据仍然存在用户浏览器的 IndexedDB 中（按访问源隔离），不是在容器卷里；停止、删除或重建容器不会删除浏览器里的题库和进度，清除站点数据也不会影响原始 JSON。
+- **Docker 只托管静态前端。** 镜像的运行阶段只有 Nginx 与 `dist/`；`.dockerignore` 排除 `private/`、`*.private.*`、依赖、构建输出和 `src-tauri/`。浏览器数据仍然存在用户浏览器的 IndexedDB 中（按访问源隔离），不是在容器卷里；停止、删除或重建容器不会删除浏览器里的题库和进度，清除站点数据也不会影响原始 JSON。桌面安装包仍从 GitHub Releases 获取，Docker 镜像不负责构建它。
 - 真实资料已按 [D-008](docs/DECISIONS.md#d-008-真实资料的离线归一化映射) 在本地离线归一化：原选择题按答案拆为单选 / 多选；填空题为独立 `fill_blank`，其余简答、分析 / 设计 / 案例类为 `short_answer` 自评；原类别保留在 `tags`、原题号写入 `source`；没有编造知识点或解析。转换脚本、转换报告和规范化 JSON 仅在 `private/`，已通过导入器与生产构建的浏览器导入验证，未进入仓库或构建产物。
-- 题库与学习记录只保存在当前浏览器：IndexedDB 数据库 `practice-questions-platform`，数据库版本为 5（从 v1/v2/v3 升级会保留原有 store，并新增 `paperBlueprints`、`paperExams`、`questionMarks`；从 v3 升级时按既有学习记录回填自动“已做过”标记；从 v4 升级到 v5 时，把原类别为“填空题”的旧 `short_answer` 改为独立 `fill_blank` 并把该题库升为 schemaVersion 2）。`banks` 记录为 `storageVersion: 1`（其 `bank` 可为 schemaVersion 1 或 2）；练习会话与学习记录为 `storageVersion: 2`，会话可选保存 `optionOrders`（打乱后的选择题选项 id 顺序）；蓝图、试卷与已做标记记录为 `storageVersion: 1`，蓝图可选 `shuffleOptions`，试卷可选保存 `optionOrders`。快捷键与雪花偏好另存在 localStorage 的 `practice-questions-platform.settings.v1`（键名沿用旧名，内部 schema 为 v3：11 个操作各自的空绑定与 `snowEnabled: true` 为默认；读取旧 v2 保留原有 8 个绑定并补上三个未绑定自评键，旧 v1 的下一题快捷键和雪花偏好也会迁移保留）。清除站点数据会丢失本地题库、练习进度、错题、蓝图、试卷、已做标记和设置；原始文件请自行保留。没有账号、后端、云同步或上传。
+- 题库与学习记录只保存在当前浏览器或桌面版的 WebView2 数据目录：IndexedDB 数据库 `practice-questions-platform`，数据库版本为 5（从 v1/v2/v3 升级会保留原有 store，并新增 `paperBlueprints`、`paperExams`、`questionMarks`；从 v3 升级时按既有学习记录回填自动“已做过”标记；从 v4 升级到 v5 时，把原类别为“填空题”的旧 `short_answer` 改为独立 `fill_blank` 并把该题库升为 schemaVersion 2）。`banks` 记录为 `storageVersion: 1`（其 `bank` 可为 schemaVersion 1 或 2）；练习会话与学习记录为 `storageVersion: 2`，会话可选保存 `optionOrders`（打乱后的选择题选项 id 顺序）；蓝图、试卷与已做标记记录为 `storageVersion: 1`，蓝图可选 `shuffleOptions`，试卷可选保存 `optionOrders`。快捷键与雪花偏好另存在 localStorage 的 `practice-questions-platform.settings.v1`（键名沿用旧名，内部 schema 为 v3：11 个操作各自的空绑定与 `snowEnabled: true` 为默认；读取旧 v2 保留原有 8 个绑定并补上三个未绑定自评键，旧 v1 的下一题快捷键和雪花偏好也会迁移保留）。桌面版（Tauri WebView2）与浏览器（包括 Docker 地址）各自拥有独立数据目录，不共享 IndexedDB / localStorage；清除站点数据会丢失本地题库、练习进度、错题、蓝图、试卷、已做标记和设置；原始文件请自行保留。没有账号、后端、云同步或上传。
 - **题目的 `id` 是稳定身份。** 科目按 `subject.id` 识别，题目变化按 `question.id` 对比；练习进度与错题记录也按 `subject.id + question.id` 关联，不用题号下标、题干或数组位置。题库更新时，已被删除的题会从练习会话中移除，仍存在题目的记录保留。
 - 第一版范围（静态 Web、本地存储、无账号 / 后端、多选集合完全一致才得分、参考自评、AI 只生成蓝图）已得到项目所有者确认，记录在[关键决策记录](docs/DECISIONS.md)。新出现的数据 / 范围问题不会在实现中悄悄决定。
 - `docs/examples/` 是原创或纯格式示例；`private/` 内容不用于测试快照或公开构建产物。本片练习页面把文本按 React 文本节点与 `white-space: pre-wrap` 渲染，不解析 HTML，因此不会执行题干、选项、答案或解析中的标签 / 脚本；富文本 Markdown 渲染尚未实现。
@@ -221,6 +242,7 @@ package-lock.json
 | [数据格式规范](docs/DATA_SCHEMA.md) | 题库包、试卷蓝图怎么写，当前运行时保存什么 |
 | [关键决策记录](docs/DECISIONS.md) | 为什么先做网站、为什么不做后端、AI 在组卷中负责什么 |
 | [GitHub 仓库设置](docs/GITHUB_SETUP.md) | 远端地址、已执行的初始化推送与安全提交检查 |
+| [Windows 桌面版说明](docs/DESKTOP.md) | 如何下载安装桌面版、数据位置、本地构建与 GitHub 自动发布 |
 | [AGENTS.md](AGENTS.md) | 给后续参与开发的 AI 的项目手册和协作规则 |
 | [示例题库](docs/examples/demo-bank.json) | 一份包含四种题型的原创示例题库 |
 | [v2 示例题库](docs/examples/demo-bank-v2.json) | 包含填空题（fill_blank）的五种题型示例 |

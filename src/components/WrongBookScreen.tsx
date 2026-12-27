@@ -477,7 +477,7 @@ export function WrongBookScreen({
                 </>
               )}
               <p className="library-note wrongbook-note">
-                错题记录只保存在当前浏览器；“重做这道题”或开始错题练习不会清除记录，答对也不会自动移出。
+                 错题记录只保存在当前设备；“重做这道题”或开始错题练习不会清除记录，答对也不会自动移出。
               </p>
             </>
           )}

@@ -409,7 +409,7 @@ export default function App() {
       setSettingsError(null)
     } catch (error) {
       setSettingsError(
-        `设置未能保存到本机浏览器：${errorMessage(error, '请稍后重试。')} 本次更改只在当前页面有效。`,
+        `设置未能保存到本机：${errorMessage(error, '请稍后重试。')} 本次更改只在当前页面有效。`,
       )
     }
   }
@@ -703,7 +703,7 @@ export default function App() {
                 </span>
                 <div>
                   <strong>只存本地</strong>
-                  <span>副本留在当前浏览器，不上传</span>
+                  <span>副本留在当前设备，不上传</span>
                 </div>
               </li>
               <li>
@@ -780,7 +780,7 @@ export default function App() {
                   </h2>
                   <p className="result-lede">
                     来自 <span className="file-inline">{outcome.fileName}</span>
-                    。请核对以下统计，内容已保存在当前浏览器。
+                    。请核对以下统计，内容已保存在当前设备。
                   </p>
                 </div>
               </div>
@@ -802,7 +802,7 @@ export default function App() {
                 <p className="library-count">
                   {isLoading
                     ? '正在读取本地记录…'
-                    : `${banks.length} 个科目 · 仅保存在此浏览器`}
+                    : `${banks.length} 个科目 · 仅保存在当前设备`}
                 </p>
                 {!isLoading && banks.length > 0 ? (
                   <>
@@ -919,7 +919,7 @@ export default function App() {
             )}
 
             <p className="library-note">
-              题库、练习进度、错题记录、试卷蓝图与试卷只保存在当前浏览器，不会上传。清除站点数据会丢失它们；原始文件请自行保留。
+               题库、练习进度、错题记录、试卷蓝图与试卷只保存在当前设备，不会上传。清除本地数据会丢失它们；原始文件请自行保留。
             </p>
           </section>
         </div>

@@ -6,6 +6,8 @@
 
 > 2026-12-25：项目所有者提供了上述仓库地址。当时远端还是空仓库；本轮已将公开基线提交推送到 `main`，之后每个已验证的垂直切片继续提交到同一分支。仓库可见性未在浏览器登录状态中确认；未登录访问返回 404，对私有仓库是正常结果。无论可见性如何，真实资料都不进入 Git。
 
+> 2026-12-27：通过已认证的 GitHub API 核对，仓库 `private=true`，所有者具备 `admin` / `push` 权限；匿名访问仍返回 404。Release 继承仓库可见性，所以外部室友要直接下载 Windows 安装包，需要所有者自行把仓库设为 Public，或将其加为协作者。桌面发布与应用内说明不会自动改变仓库可见性，也不会修改许可证。
+
 ## 1. 仓库约定
 
 | 项目 | 当前值 / 建议 |
@@ -33,7 +35,7 @@ git commit -m "feat: add import, practice modes, and wrong book"
 git push -u origin main
 ```
 
-该基线提交包含已完成的前三个切片。后续提交继续推送到 `origin/main`。
+该基线提交包含已完成的前三个切片。后续提交继续推送到 `origin/main`。2026-12-27 起，推送 `v*` 版本标签（例如 `v0.1.9`）或在 Actions 手动运行 “Build Windows desktop installer”，会由 `.github/workflows/desktop-release.yml` 在 Windows runner 上构建 Tauri 安装包并发布到 GitHub Releases。自动发布使用 Actions 自带的 `GITHUB_TOKEN` 与 `contents: write` 权限，不需要额外的 PAT 或签名密钥；详细流程与限制见 [Windows 桌面版说明](DESKTOP.md)。
 
 日常提交 / 推送前先核对：
 

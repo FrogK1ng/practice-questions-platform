@@ -45,6 +45,9 @@ describe('desktop packaging configuration', () => {
     expect(workflow).toContain('tauri-apps/tauri-action@v0')
     expect(workflow).toContain('--bundles nsis')
     expect(workflow).toContain('contents: write')
+    expect(workflow).toContain(
+      "assetNamePattern: 'PracticeQuestionsPlatform_[version]_[arch][setup].[ext]'",
+    )
     // tauri-action invokes `npm run tauri build` by default.
     expect(packageJson.scripts.tauri).toBe('tauri')
   })

@@ -5,7 +5,7 @@
 ## 下载与安装
 
 1. 打开 [GitHub Releases](https://github.com/FrogK1ng/practice-questions-platform/releases/latest)。如果打不开或提示 404，说明仓库还没有公开，或当前 GitHub 账号没有访问权限；见下方“GitHub 权限”。
-2. 在 **Assets** 下载最新的 Windows 安装包，例如 `刷题平台_0.1.9_x64-setup.exe`（实际文件名以 Release 页面为准）。
+2. 在 **Assets** 下载最新的 Windows 安装包，例如 `PracticeQuestionsPlatform_0.1.9_x64-setup.exe`（实际文件名以 Release 页面为准）。
 3. 双击安装。安装按当前 Windows 用户进行，不需要管理员权限，也不需要 Docker Desktop、Node.js、Rust 或 Visual Studio。
 4. 从开始菜单或桌面快捷方式打开“刷题平台”，然后在应用内导入自己的题库 JSON。
 
@@ -50,7 +50,7 @@ npm run desktop:build  # 构建 Windows NSIS 安装包
 npm run desktop:icon  # 从 public/favicon.svg 重新生成 Tauri 图标
 ```
 
-构建结果在 `src-tauri/target/release/bundle/nsis/`；v0.1.9 的安装包文件名为 `刷题平台_0.1.9_x64-setup.exe`，实测大小 1,989,130 字节（约 1.90 MiB，不含单独安装的 WebView2 Runtime）。`src-tauri/target/` 和生成的 `src-tauri/gen/schemas/` 都被忽略，不进入提交。
+构建结果在 `src-tauri/target/release/bundle/nsis/`；本机 v0.1.9 的安装包文件名为 `刷题平台_0.1.9_x64-setup.exe`，实测大小 1,989,130 字节（约 1.90 MiB，不含单独安装的 WebView2 Runtime）。GitHub Actions 通过 `assetNamePattern` 把上传到 Release 的资产名规范为 ASCII 的 `PracticeQuestionsPlatform_0.1.9_x64-setup.exe`（文件名不同，构建内容同类）。`src-tauri/target/` 和生成的 `src-tauri/gen/schemas/` 都被忽略，不进入提交。
 
 桌面壳的关键配置在 `src-tauri/tauri.conf.json`：
 

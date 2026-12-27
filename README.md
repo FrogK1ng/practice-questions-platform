@@ -10,7 +10,7 @@
 普通使用者不需要 Docker Desktop、Node.js 或 Rust：
 
 1. 打开 GitHub 的 [最新 Release](https://github.com/FrogK1ng/practice-questions-platform/releases/latest)。
-2. 在 Assets 下载最新的 `刷题平台_x.x.x_x64-setup.exe`（例如 v0.1.9 的 `刷题平台_0.1.9_x64-setup.exe`）。
+2. 在 Assets 下载最新的 `PracticeQuestionsPlatform_x.x.x_x64-setup.exe`（例如 v0.1.9 的 `PracticeQuestionsPlatform_0.1.9_x64-setup.exe`）。
 3. 双击安装并打开“刷题平台”，在应用里导入自己的题库 JSON。安装按当前用户进行，不需要管理员权限；首次启动遇到 SmartScreen 未签名提示时，确认来自本仓库 Release 后选择“更多信息 → 仍要运行”。
 4. 桌面版不需要联网使用（缺少 WebView2 时安装程序可能联网获取运行时），题库、进度、错题和设置都只保存在当前电脑的桌面应用数据中。
 

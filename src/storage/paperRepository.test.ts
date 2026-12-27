@@ -212,9 +212,53 @@ describe('paper repository', () => {
       'demo-ch02-002',
     ])
 
-    await expect(
-      savePaperExamSelfAssessment(assessed.exam, assessed.outcome),
-    ).rejects.toThrow('已经自评')
+    const corrected = assessPaperShortAnswer(
+      assessed.exam,
+      bank,
+      'demo-ch02-002',
+      'known',
+      '2026-12-25T15:04:00.000Z',
+    )
+    await savePaperExamSelfAssessment(corrected.exam, corrected.outcome)
+    expect((await listPaperExams())[0]?.answers['demo-ch02-002']).toMatchObject({
+      selfAssessment: 'known',
+      assessedAt: '2026-12-25T15:04:00.000Z',
+    })
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({
+      inWrongBook: false,
+      wrongCount: 0,
+      lastOutcome: 'known',
+    })
+
+    const uncertainAgain = assessPaperShortAnswer(
+      corrected.exam,
+      bank,
+      'demo-ch02-002',
+      'unknown',
+      '2026-12-25T15:05:00.000Z',
+    )
+    await savePaperExamSelfAssessment(uncertainAgain.exam, uncertainAgain.outcome)
+    const fuzzyAgain = assessPaperShortAnswer(
+      uncertainAgain.exam,
+      bank,
+      'demo-ch02-002',
+      'fuzzy',
+      '2026-12-25T15:06:00.000Z',
+    )
+    await savePaperExamSelfAssessment(fuzzyAgain.exam, fuzzyAgain.outcome)
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({
+      inWrongBook: true,
+      wrongCount: 1,
+      lastOutcome: 'fuzzy',
+    })
     expect((await listLearningRecords()).length).toBe(4)
   })
 

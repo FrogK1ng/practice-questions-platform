@@ -232,6 +232,76 @@ describe('practice repository', () => {
     expect(await listLearningRecords()).toEqual([record])
   })
 
+  it('lets a learner change a reference-answer self-assessment without double-counting the attempt', async () => {
+    const bank = demoBank()
+    const question = bank.questions.find(
+      (item) => item.id === 'demo-ch02-002',
+    )
+    if (question === undefined) throw new Error('Missing demo question.')
+    const session = newSession(bank, [question.id])
+    const submitted = makeShortAnswerSubmission(
+      '等价类划分把输入域划分为有效和无效等价类。',
+      '2026-12-27T01:00:00.000Z',
+    )
+    session.answers[question.id] = submitted
+    await savePracticeSession(session)
+
+    session.answers[question.id] = assessShortAnswer(
+      submitted,
+      'fuzzy',
+      '2026-12-27T01:01:00.000Z',
+    )
+    expect(await savePracticeAnswer(session, question.id, 'fuzzy')).toMatchObject({
+      inWrongBook: true,
+      wrongCount: 1,
+      lastOutcome: 'fuzzy',
+    })
+
+    session.answers[question.id] = assessShortAnswer(
+      submitted,
+      'known',
+      '2026-12-27T01:02:00.000Z',
+    )
+    const corrected = await savePracticeAnswer(session, question.id, 'known')
+    expect(corrected).toMatchObject({
+      inWrongBook: false,
+      wrongCount: 0,
+      lastOutcome: 'known',
+    })
+    expect(corrected.resolution).toBeUndefined()
+    expect(corrected.resolvedAt).toBeUndefined()
+    expect((await listPracticeSessions())[0]?.answers[question.id]).toMatchObject({
+      selfAssessment: 'known',
+      assessedAt: '2026-12-27T01:02:00.000Z',
+      submittedAt: '2026-12-27T01:00:00.000Z',
+    })
+
+    session.answers[question.id] = assessShortAnswer(
+      submitted,
+      'unknown',
+      '2026-12-27T01:03:00.000Z',
+    )
+    expect(await savePracticeAnswer(session, question.id, 'unknown')).toMatchObject({
+      inWrongBook: true,
+      wrongCount: 1,
+      lastOutcome: 'unknown',
+    })
+    session.answers[question.id] = assessShortAnswer(
+      submitted,
+      'fuzzy',
+      '2026-12-27T01:04:00.000Z',
+    )
+    expect(await savePracticeAnswer(session, question.id, 'fuzzy')).toMatchObject({
+      inWrongBook: true,
+      wrongCount: 1,
+      lastOutcome: 'fuzzy',
+    })
+    expect((await listPracticeSessions())[0]?.answers[question.id]).toMatchObject({
+      selfAssessment: 'fuzzy',
+      assessedAt: '2026-12-27T01:04:00.000Z',
+    })
+  })
+
   it('refuses to update a learning record from an unanswered question', async () => {
     const session = newSession(demoBank(), ['demo-ch01-001'])
     await expect(

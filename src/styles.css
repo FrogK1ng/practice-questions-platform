@@ -1862,6 +1862,17 @@ code {
   line-height: 1.7;
 }
 
+.option-shuffle-note {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #d8c7a4;
+  border-radius: 9px;
+  background: #fbf4e3;
+  color: #6a4b22;
+  font-size: 0.78rem;
+  line-height: 1.65;
+}
+
 .question-form {
   margin: 0;
 }
@@ -4350,6 +4361,16 @@ code {
   cursor: pointer;
 }
 
+.option-shuffle-row {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.option-shuffle-row .option-shuffle-toggle {
+  flex: 1 1 auto;
+  max-inline-size: 620px;
+}
+
 .paper-ignore-toggle:has(input:checked) {
   border-color: #9fba9f;
   background: #eef5e9;
@@ -4843,6 +4864,26 @@ code {
 
 .import-guide-dialog {
   inline-size: min(860px, 100%);
+}
+
+.settings-dialog__header > .guide-header-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.guide-copy-status {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border: 1px solid #bdd3c1;
+  border-radius: 10px;
+  background: #edf5ea;
+  color: #2f523e;
+  font-size: 0.8rem;
+  line-height: 1.6;
 }
 
 .guide-section {

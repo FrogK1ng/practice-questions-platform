@@ -426,7 +426,7 @@ describe('paper exam state', () => {
     })
   })
 
-  it('rejects re-submission, self-assessment before submit, double assessment and blank short answers', () => {
+  it('rejects re-submission / pre-submit assessment but allows changing self-assessment', () => {
     const exam = generateDemoExam()
     expect(() =>
       assessPaperShortAnswer(exam, demoBank(), 'demo-ch02-002', 'known', NOW),
@@ -450,9 +450,19 @@ describe('paper exam state', () => {
       'unknown',
       NOW,
     ).exam
-    expect(() =>
-      assessPaperShortAnswer(assessed, demoBank(), 'demo-ch02-002', 'known', NOW),
-    ).toThrow('已经自评')
+    const revised = assessPaperShortAnswer(
+      assessed,
+      demoBank(),
+      'demo-ch02-002',
+      'known',
+      '2026-12-25T15:04:00.000Z',
+    )
+    expect(revised.exam.answers['demo-ch02-002']).toMatchObject({
+      selfAssessment: 'known',
+      assessedAt: '2026-12-25T15:04:00.000Z',
+    })
+    expect(revised.outcome).toMatchObject({ outcome: 'known', questionId: 'demo-ch02-002' })
+    expect(assessed.answers['demo-ch02-002']?.selfAssessment).toBe('unknown')
   })
 
   it('excludes marked-done question ids before drawing and fails atomically if that creates a shortage', () => {
@@ -486,6 +496,44 @@ describe('paper exam state', () => {
     const first = createSeededRandom(123)
     const second = createSeededRandom(123)
     expect([first(), first(), first()]).toEqual([second(), second(), second()])
+  })
+
+  it('shuffles stored choice-option orders deterministically when the blueprint enables it', () => {
+    const blueprint: PaperBlueprint = {
+      ...demoBlueprint(),
+      seed: 20261227,
+      shuffleOptions: true,
+    }
+    const first = generatePaperExam(blueprint, demoBank(), {
+      examId: 'exam-shuffle-options',
+      now: NOW,
+    })
+    const second = generatePaperExam(blueprint, demoBank(), {
+      examId: 'exam-shuffle-options',
+      now: NOW,
+    })
+    expect(first.ok).toBe(true)
+    expect(second.ok).toBe(true)
+    if (!first.ok || !second.ok) return
+    expect(first.value.optionOrders).toBeDefined()
+    expect(Object.keys(first.value.optionOrders ?? {}).sort()).toEqual([
+      'demo-ch01-001',
+      'demo-ch02-001',
+    ])
+    expect(first.value.optionOrders).toEqual(second.value.optionOrders)
+    expect(first.value.optionOrders?.['demo-ch01-001']).not.toEqual(['A', 'B', 'C', 'D'])
+    expect([...(first.value.optionOrders?.['demo-ch02-001'] ?? [])].sort()).toEqual(
+      ['A', 'B', 'C', 'D'],
+    )
+    expect(first.value.blueprint.shuffleOptions).toBe(true)
+
+    const disabled = generatePaperExam(
+      { ...demoBlueprint(), seed: 20261227 },
+      demoBank(),
+      { examId: 'exam-no-shuffle-options', now: NOW },
+    )
+    expect(disabled.ok).toBe(true)
+    if (disabled.ok) expect(disabled.value.optionOrders).toBeUndefined()
   })
 
   it('treats fill_blank as a distinct self-assessed question in paper blueprints and exams', () => {

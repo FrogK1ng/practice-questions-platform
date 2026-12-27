@@ -467,3 +467,40 @@ test('collects and filters wrong questions, redoes them, and persists mastered o
   ).toBeVisible()
   await expect(page.locator('.wrong-card')).toHaveCount(0)
 })
+
+test('shuffles choice options for a new practice round and keeps that order after reload', async ({
+  page,
+}) => {
+  await openHome(page)
+  await importDemo(page)
+  await openSetup(page)
+  const shuffle = page.getByRole('checkbox', { name: '打乱选择题选项' })
+  await expect(shuffle).not.toBeChecked()
+  await shuffle.check()
+  await expectNoHorizontalOverflow(page)
+  await startAll(page)
+
+  const optionIds = await page
+    .locator('.answer-option input')
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
+  expect(optionIds.join('')).not.toBe('ABCD')
+  expect([...optionIds].sort().join('')).toBe('ABCD')
+  await expect(page.locator('.answer-option__key')).toHaveText(['A', 'B', 'C', 'D'])
+  await page
+    .getByRole('radio', { name: /是否按照需求正确地构建了产品/ })
+    .check()
+  await page.getByRole('button', { name: '提交答案', exact: true }).click()
+  await expect(page.getByText('回答正确', { exact: true })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('region', { name: '本地题库' })).toBeVisible()
+  await page.locator('.saved-item').getByRole('button', { name: '继续练习' }).click()
+  await expect(page.locator('h2.question-stem')).toContainText('验证（Verification）')
+  expect(
+    await page
+      .locator('.answer-option input')
+      .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value)),
+  ).toEqual(optionIds)
+  await expect(page.locator('.answer-option__key')).toHaveText(['A', 'B', 'C', 'D'])
+  await expectNoHorizontalOverflow(page)
+})

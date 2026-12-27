@@ -43,6 +43,8 @@ export interface PaperBlueprint {
   bankId: string
   timeLimitMinutes?: number
   seed?: number
+  /** Shuffle the display order of single-choice / multiple-choice options. */
+  shuffleOptions?: boolean
   sections: PaperBlueprintSection[]
 }
 
@@ -60,6 +62,7 @@ const ROOT_FIELDS = new Set([
   'bankId',
   'timeLimitMinutes',
   'seed',
+  'shuffleOptions',
   'sections',
 ])
 const SECTION_FIELDS = new Set([
@@ -408,6 +411,15 @@ export function validatePaperBlueprint(value: unknown): ValidationResult<PaperBl
     }
   }
 
+  let shuffleOptions: boolean | undefined
+  if (value.shuffleOptions !== undefined) {
+    if (typeof value.shuffleOptions !== 'boolean') {
+      add('INVALID_TYPE', '$.shuffleOptions', '"shuffleOptions" 必须是布尔值。')
+    } else {
+      shuffleOptions = value.shuffleOptions
+    }
+  }
+
   const sections: PaperBlueprintSection[] = []
   if (value.sections === undefined) {
     add('REQUIRED', '$.sections', '缺少必填字段 "sections"。')
@@ -441,6 +453,7 @@ export function validatePaperBlueprint(value: unknown): ValidationResult<PaperBl
   }
   if (timeLimitMinutes !== undefined) blueprint.timeLimitMinutes = timeLimitMinutes
   if (seed !== undefined) blueprint.seed = seed
+  if (shuffleOptions !== undefined) blueprint.shuffleOptions = shuffleOptions
   return { ok: true, value: blueprint }
 }
 

@@ -16,10 +16,14 @@ export const SHORTCUT_ACTIONS = [
   'optionD',
   'trueAnswer',
   'falseAnswer',
+  'selfKnown',
+  'selfFuzzy',
+  'selfUnknown',
 ] as const
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number]
 export type ChoiceOptionAction = 'optionA' | 'optionB' | 'optionC' | 'optionD'
+export type SelfAssessmentShortcutAction = 'selfKnown' | 'selfFuzzy' | 'selfUnknown'
 export type ShortcutBindings = Record<ShortcutAction, KeyShortcut | null>
 
 export function emptyShortcutBindings(): ShortcutBindings {
@@ -34,6 +38,9 @@ export function emptyShortcutBindings(): ShortcutBindings {
  * - 下一题 / 提交答案: in practice提交只在未作答时可用，下一题只在交卷作答完成后可用；
  *   考试没有单题提交，因此也互斥。
  * - 选择题选项 / 判断题选项: 两种题型不会同时出现在同一道题里。
+ * - 自评“会 / 模糊 / 不会” ↔ 提交答案: 文字题提交前只有提交可用，提交后只有
+ *   自评可用；自评后仍可改评，但它与下一题可能同时可用，因此不能与下一题共用。
+ * - 自评 ↔ 选择题选项 / 判断题选项: 文字题与客观题不会同时出现。
  */
 export function shortcutActionsCanShare(
   left: ShortcutAction,
@@ -46,15 +53,62 @@ export function shortcutActionsCanShare(
   ) {
     return true
   }
-  const leftIsChoice =
-    left === 'optionA' || left === 'optionB' || left === 'optionC' || left === 'optionD'
-  const rightIsChoice =
-    right === 'optionA' || right === 'optionB' || right === 'optionC' || right === 'optionD'
+  const leftIsChoice = isChoiceOptionAction(left)
+  const rightIsChoice = isChoiceOptionAction(right)
+  if (leftIsChoice && rightIsChoice) return false
   const leftIsTrueFalse = left === 'trueAnswer' || left === 'falseAnswer'
   const rightIsTrueFalse = right === 'trueAnswer' || right === 'falseAnswer'
+  if (leftIsTrueFalse && rightIsTrueFalse) return false
+  const leftIsSelf = isSelfAssessmentShortcutAction(left)
+  const rightIsSelf = isSelfAssessmentShortcutAction(right)
+  if (leftIsSelf && rightIsSelf) return false
+
+  const leftCategory = leftIsChoice
+    ? 'choice'
+    : leftIsTrueFalse
+      ? 'trueFalse'
+      : leftIsSelf
+        ? 'self'
+        : left === 'submitAnswer'
+          ? 'submit'
+          : 'next'
+  const rightCategory = rightIsChoice
+    ? 'choice'
+    : rightIsTrueFalse
+      ? 'trueFalse'
+      : rightIsSelf
+        ? 'self'
+        : right === 'submitAnswer'
+          ? 'submit'
+          : 'next'
+  if (leftCategory === rightCategory) return false
+  if (leftCategory === 'self' || rightCategory === 'self') {
+    // Self-assessment can share with submit (different phases of the same text
+    // answer) and with objective-only shortcuts, but never with nextQuestion.
+    const other = leftCategory === 'self' ? rightCategory : leftCategory
+    return other === 'submit' || other === 'choice' || other === 'trueFalse'
+  }
   return (
-    (leftIsChoice && rightIsTrueFalse) || (leftIsTrueFalse && rightIsChoice)
+    (leftCategory === 'choice' && rightCategory === 'trueFalse') ||
+    (leftCategory === 'trueFalse' && rightCategory === 'choice')
   )
+}
+
+export function isChoiceOptionAction(
+  action: ShortcutAction,
+): action is ChoiceOptionAction {
+  return (
+    action === 'optionA' ||
+    action === 'optionB' ||
+    action === 'optionC' ||
+    action === 'optionD'
+  )
+}
+
+export function isSelfAssessmentShortcutAction(
+  action: ShortcutAction,
+): action is SelfAssessmentShortcutAction {
+  return action === 'selfKnown' || action === 'selfFuzzy' || action === 'selfUnknown'
 }
 
 export function shortcutEquals(

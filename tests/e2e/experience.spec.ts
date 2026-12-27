@@ -69,7 +69,7 @@ test('settings disable snow, record Space as the next shortcut and persist both'
   await page.getByRole('button', { name: '设置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '设置' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('.shortcut-binding-row__unbound')).toHaveCount(8)
+  await expect(dialog.locator('.shortcut-binding-row__unbound')).toHaveCount(11)
   await dialog.getByRole('checkbox', { name: /显示淡淡的雪花/ }).uncheck()
   await expect(page.locator('.snowfall')).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
@@ -105,7 +105,7 @@ test('settings disable snow, record Space as the next shortcut and persist both'
     dialogAfterReload.getByRole('checkbox', { name: /显示淡淡的雪花/ }),
   ).not.toBeChecked()
   await dialogAfterReload.getByRole('button', { name: '清除「下一题」快捷键' }).click()
-  await expect(dialogAfterReload.locator('.shortcut-binding-row__unbound')).toHaveCount(8)
+  await expect(dialogAfterReload.locator('.shortcut-binding-row__unbound')).toHaveCount(11)
   await dialogAfterReload.getByRole('button', { name: '关闭设置' }).click()
   await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible()
 })
@@ -216,6 +216,9 @@ test('submit, option A–D and true/false shortcuts drive a practice round', asy
   await recordShortcut(page, '选项 D', 'd')
   await recordShortcut(page, '选择“正确”', 't')
   await recordShortcut(page, '选择“错误”', 'f')
+  await recordShortcut(page, '自评“会”', 'j')
+  await recordShortcut(page, '自评“模糊”', 'k')
+  await recordShortcut(page, '自评“不会”', 'l')
   await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭设置' }).click()
   await expect(page.getByRole('dialog', { name: '设置' })).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
@@ -260,6 +263,19 @@ test('submit, option A–D and true/false shortcuts drive a practice round', asy
     page.getByRole('heading', { level: 3, name: '对照参考答案', exact: true }),
   ).toBeVisible()
   await expect(page.getByLabel('你的作答（已提交）', { exact: true })).toBeDisabled()
+  await page.locator('h2.question-stem').focus()
+  await page.keyboard.press('k')
+  await expect(page.getByText(/已自评：模糊/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '会', exact: true })).toBeEnabled()
+  await page.keyboard.press('j')
+  await expect(page.getByText(/已自评：会/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '会', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: '模糊', exact: true }).click()
+  await expect(page.getByText(/已自评：模糊/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '会', exact: true })).toBeEnabled()
   await expectNoHorizontalOverflow(page)
 })
 
@@ -383,19 +399,19 @@ test('homepage announcement opens the version history with dates, versions, feat
   await page.goto('/')
   const announcement = page.getByRole('button', { name: /版本更新公告/ })
   await expect(announcement).toBeVisible()
-  await expect(announcement).toContainText('v0.1.7')
+  await expect(announcement).toContainText('v0.1.8')
   await announcement.click()
   await expect(
     page.getByRole('heading', { level: 1, name: '版本更新公告' }),
   ).toBeVisible()
   const releases = page.locator('.release-note')
-  await expect(releases).toHaveCount(8)
-  await expect(releases.first()).toContainText('v0.1.7')
-  await expect(releases.first()).toContainText('2026-12-26')
+  await expect(releases).toHaveCount(9)
+  await expect(releases.first()).toContainText('v0.1.8')
+  await expect(releases.first()).toContainText('2026-12-27')
   await expect(releases.last()).toContainText('v0.1.0')
   await expect(releases.last()).toContainText('2026-12-25')
-  await expect(page.getByRole('heading', { level: 3, name: '新增功能' })).toHaveCount(8)
-  await expect(page.getByRole('heading', { level: 3, name: '修复' })).toHaveCount(8)
+  await expect(page.getByRole('heading', { level: 3, name: '新增功能' })).toHaveCount(9)
+  await expect(page.getByRole('heading', { level: 3, name: '修复' })).toHaveCount(9)
   await expectNoHorizontalOverflow(page)
   await page.getByRole('button', { name: /返回首页/ }).click()
   await expect(page.getByRole('button', { name: /版本更新公告/ })).toBeVisible()
@@ -404,7 +420,9 @@ test('homepage announcement opens the version history with dates, versions, feat
 
 test('homepage import guide explains JSON requirements and offers the demo file', async ({
   page,
+  context,
 }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')
   await page.getByRole('button', { name: '查看 JSON 格式要求' }).click()
   const dialog = page.getByRole('dialog', { name: '题库 JSON 格式要求' })
@@ -421,6 +439,13 @@ test('homepage import guide explains JSON requirements and offers the demo file'
   await expect(dialog.locator('.import-guide-code')).toContainText(
     '"format": "practice-questions-bank"',
   )
+  await dialog.getByRole('button', { name: '复制格式要求（给 AI）' }).click()
+  await expect(dialog.getByRole('status')).toContainText('已复制格式要求与示例')
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('只输出 JSON 对象本身')
+  expect(copied).toContain('schemaVersion 为整数 2')
+  expect(copied).toContain('fill_blank')
+  expect(copied).toContain('"id": "demo-ch02-003"')
   await expectNoHorizontalOverflow(page)
   await dialog.getByRole('button', { name: '关闭说明' }).click()
   await expect(dialog).toHaveCount(0)

@@ -99,7 +99,7 @@ describe('keyboard shortcuts', () => {
 
   it('builds empty action bindings and rejects same-context duplicate bindings', () => {
     const empty = emptyShortcutBindings()
-    expect(Object.keys(empty)).toHaveLength(8)
+    expect(Object.keys(empty)).toHaveLength(11)
     expect(Object.values(empty).every((value) => value === null)).toBe(true)
     expect(isShortcutBindings(empty)).toBe(true)
 
@@ -147,6 +147,10 @@ describe('keyboard shortcuts', () => {
     expect(shortcutActionsCanShare('optionA', 'trueAnswer')).toBe(true)
     expect(shortcutActionsCanShare('trueAnswer', 'optionD')).toBe(true)
     expect(shortcutActionsCanShare('falseAnswer', 'optionC')).toBe(true)
+    expect(shortcutActionsCanShare('selfKnown', 'submitAnswer')).toBe(true)
+    expect(shortcutActionsCanShare('submitAnswer', 'selfKnown')).toBe(true)
+    expect(shortcutActionsCanShare('selfFuzzy', 'optionA')).toBe(true)
+    expect(shortcutActionsCanShare('trueAnswer', 'selfUnknown')).toBe(true)
     // Same-context conflicts.
     expect(shortcutActionsCanShare('optionA', 'optionB')).toBe(false)
     expect(shortcutActionsCanShare('trueAnswer', 'falseAnswer')).toBe(false)
@@ -154,6 +158,10 @@ describe('keyboard shortcuts', () => {
     expect(shortcutActionsCanShare('submitAnswer', 'optionA')).toBe(false)
     expect(shortcutActionsCanShare('nextQuestion', 'trueAnswer')).toBe(false)
     expect(shortcutActionsCanShare('optionA', 'optionA')).toBe(false)
+    expect(shortcutActionsCanShare('selfKnown', 'selfKnown')).toBe(false)
+    expect(shortcutActionsCanShare('selfKnown', 'selfFuzzy')).toBe(false)
+    expect(shortcutActionsCanShare('selfKnown', 'nextQuestion')).toBe(false)
+    expect(shortcutActionsCanShare('selfUnknown', 'optionA')).toBe(true)
 
     const empty = emptyShortcutBindings()
     expect(
@@ -173,6 +181,20 @@ describe('keyboard shortcuts', () => {
         trueAnswer: one,
         falseAnswer: one,
       }),
+    ).toBe(false)
+    expect(
+      isShortcutBindings({
+        ...empty,
+        submitAnswer: space,
+        selfKnown: space,
+        optionA: one,
+        trueAnswer: one,
+        selfUnknown: one,
+      }),
+    ).toBe(true)
+    expect(isShortcutBindings({ ...empty, selfKnown: one, selfFuzzy: one })).toBe(false)
+    expect(
+      isShortcutBindings({ ...empty, nextQuestion: one, selfKnown: one }),
     ).toBe(false)
   })
 })

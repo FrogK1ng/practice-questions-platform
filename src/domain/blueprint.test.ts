@@ -192,4 +192,24 @@ describe('paper blueprint validation', () => {
     expect(invalidUtf8.ok).toBe(false)
     if (!invalidUtf8.ok) expect(invalidUtf8.errors[0]?.code).toBe('INVALID_UTF8')
   })
+
+  it('accepts the optional shuffleOptions boolean and rejects other types', () => {
+    const enabled = { ...rawBlueprint(), shuffleOptions: true }
+    const valid = validatePaperBlueprint(enabled)
+    expect(valid.ok).toBe(true)
+    if (valid.ok) expect(valid.value.shuffleOptions).toBe(true)
+
+    const invalid = validatePaperBlueprint({ ...rawBlueprint(), shuffleOptions: 'yes' })
+    expect(invalid.ok).toBe(false)
+    if (!invalid.ok) {
+      expect(invalid.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: 'INVALID_TYPE',
+            path: '$.shuffleOptions',
+          }),
+        ]),
+      )
+    }
+  })
 })

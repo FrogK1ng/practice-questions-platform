@@ -20,6 +20,7 @@ import {
   type QuestionMarkRecord,
 } from '../domain/questionMarks'
 import { listQuestionMarks } from '../storage/questionMarkRepository'
+import { OptionShuffleToggle } from './OptionShuffleToggle'
 import { PracticeFilterFields } from './PracticeFilterFields'
 
 interface PracticeSetupProps {
@@ -27,7 +28,11 @@ interface PracticeSetupProps {
   existingSession: PracticeSession | undefined
   onBack: () => void
   onResume: () => void
-  onStart: (questionIds: string[], mode: PracticeMode) => Promise<void>
+  onStart: (
+    questionIds: string[],
+    mode: PracticeMode,
+    shuffleOptions: boolean,
+  ) => Promise<void>
 }
 
 interface ModeOption {
@@ -87,6 +92,7 @@ export function PracticeSetup({
   const [mode, setMode] = useState<PracticeMode>(
     existingSession?.mode ?? 'sequential',
   )
+  const [shuffleOptions, setShuffleOptions] = useState(false)
   const [customQuestionIds, setCustomQuestionIds] = useState<string[]>(() => {
     if (existingSession?.mode !== 'custom') return []
     const knownIds = new Set(bank.questions.map((question) => question.id))
@@ -221,7 +227,7 @@ export function PracticeSetup({
     setStarting(true)
     setStartError(null)
     try {
-      await onStart(startIds, mode)
+      await onStart(startIds, mode, shuffleOptions)
     } catch (error) {
       setStartError(
         `开始练习失败：${errorText(error, '请稍后重试。')} 当前没有覆盖已有练习进度。`,
@@ -273,6 +279,9 @@ export function PracticeSetup({
               已完成 {activeSummary.finalized} / {activeSummary.total} 题
               {activeSummary.pendingSelfAssessment > 0
                 ? ` · ${activeSummary.pendingSelfAssessment} 道题待自评`
+                : ''}
+              {Object.keys(activeSession.optionOrders ?? {}).length > 0
+                ? ' · 选项乱序'
                 : ''}
             </p>
           </div>
@@ -369,6 +378,17 @@ export function PracticeSetup({
             ))}
           </div>
         </fieldset>
+
+        <div className="option-shuffle-row">
+          <OptionShuffleToggle
+            checked={shuffleOptions}
+            disabled={starting}
+            onChange={(checked) => {
+              setStartError(null)
+              setShuffleOptions(checked)
+            }}
+          />
+        </div>
 
         {mode === 'custom' ? (
           <fieldset className="filter-group custom-picker">

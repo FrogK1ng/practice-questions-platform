@@ -50,6 +50,7 @@ import {
 } from '../storage/paperRepository'
 import { listQuestionMarks } from '../storage/questionMarkRepository'
 import { IssueList } from './IssueList'
+import { OptionShuffleToggle } from './OptionShuffleToggle'
 import { PaperExamRunner } from './PaperExamRunner'
 
 interface PaperCenterScreenProps {
@@ -75,6 +76,7 @@ interface QuickState {
   points: string
   order: PaperSectionOrder
   timeLimit: string
+  shuffleOptions: boolean
 }
 
 interface PendingGenerate {
@@ -101,6 +103,7 @@ function initialQuickState(bank: StoredBank | undefined): QuickState {
     points: '1',
     order: 'random',
     timeLimit: '',
+    shuffleOptions: false,
   }
 }
 
@@ -562,6 +565,7 @@ export function PaperCenterScreen({
       title,
       bankId: quickBankRecord.subjectId,
       ...(timeLimitMinutes === undefined ? {} : { timeLimitMinutes }),
+      ...(quick.shuffleOptions ? { shuffleOptions: true } : {}),
       sections: [
         {
           id: 'quick-1',
@@ -971,6 +975,14 @@ export function PaperCenterScreen({
                 </label>
               </div>
 
+              <div className="option-shuffle-row">
+                <OptionShuffleToggle
+                  checked={quick.shuffleOptions}
+                  disabled={generating}
+                  onChange={(checked) => patchQuick({ shuffleOptions: checked })}
+                />
+              </div>
+
               <fieldset className="paper-filter-group">
                 <legend>
                   <span>章节</span>
@@ -1191,6 +1203,9 @@ export function PaperCenterScreen({
                           </span>
                           {blueprint.timeLimitMinutes !== undefined ? (
                             <span>建议 {blueprint.timeLimitMinutes} 分钟</span>
+                          ) : null}
+                          {blueprint.shuffleOptions === true ? (
+                            <span>选择题选项乱序</span>
                           ) : null}
                           {doneInBank > 0 ? (
                             <span>

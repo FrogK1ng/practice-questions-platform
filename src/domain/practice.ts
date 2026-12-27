@@ -85,6 +85,8 @@ export interface PracticeSession {
   sessionId: string
   mode: PracticeMode
   questionIds: string[]
+  /** Display order of choice options when option shuffle was enabled. */
+  optionOrders?: Record<string, string[]>
   currentIndex: number
   answers: Record<string, StoredAnswer>
   createdAt: string
@@ -307,6 +309,7 @@ export function createPracticeSession(input: {
   questionIds: string[]
   sessionId: string
   mode?: PracticeMode
+  optionOrders?: Record<string, string[]>
   now?: string
 }): PracticeSession {
   if (input.questionIds.length === 0) {
@@ -327,6 +330,13 @@ export function createPracticeSession(input: {
     sessionId: input.sessionId,
     mode,
     questionIds: [...input.questionIds],
+    ...(input.optionOrders === undefined
+      ? {}
+      : {
+          optionOrders: Object.fromEntries(
+            Object.entries(input.optionOrders).map(([id, order]) => [id, [...order]]),
+          ),
+        }),
     currentIndex: 0,
     answers: {},
     createdAt: now,

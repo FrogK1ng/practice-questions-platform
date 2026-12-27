@@ -16,9 +16,20 @@ import {
   ariaKeyShortcut,
   formatShortcut,
   type ChoiceOptionAction,
+  type SelfAssessmentShortcutAction,
   type ShortcutBindings,
 } from '../domain/keyboard'
-import { optionForShortcutAction } from '../domain/questionShortcuts'
+import {
+  optionForShortcutAction,
+  selfAssessmentForShortcutAction,
+  selfAssessmentShortcutAction,
+} from '../domain/questionShortcuts'
+import {
+  correctChoiceDisplayMarks,
+  optionDisplayLabel,
+  optionDisplayMark,
+  orderOptionsByIds,
+} from '../domain/optionOrder'
 import {
   assessPaperShortAnswer,
   getExamQuestionIds,
@@ -62,12 +73,15 @@ function scrollToTop(): void {
   }
 }
 
-function displayOptions(question: Question): DisplayOption[] {
+function displayOptions(
+  question: Question,
+  optionOrder?: readonly string[],
+): DisplayOption[] {
   if (question.type === 'single_choice' || question.type === 'multiple_choice') {
-    return question.options.map((option) => ({
+    return orderOptionsByIds(question.options, optionOrder).map((option, index) => ({
       id: option.id,
       text: option.text,
-      mark: option.id,
+      mark: optionOrder === undefined ? option.id : optionDisplayLabel(index),
     }))
   }
   if (question.type === 'true_false') {
@@ -108,19 +122,38 @@ function correctOptionIds(question: Question): string[] {
   return []
 }
 
-function shortCorrectAnswer(question: Question): string {
-  if (question.type === 'single_choice') return question.answer
-  if (question.type === 'multiple_choice') return question.answer.join('、')
+function shortCorrectAnswer(
+  question: Question,
+  optionOrder?: readonly string[],
+): string {
+  if (question.type === 'single_choice' || question.type === 'multiple_choice') {
+    return correctChoiceDisplayMarks(question, optionOrder).join('、')
+  }
   if (question.type === 'true_false') return question.answer ? '正确' : '错误'
   return ''
 }
 
-function detailedCorrectAnswer(question: Question): string {
+function detailedCorrectAnswer(
+  question: Question,
+  optionOrder?: readonly string[],
+): string {
   if (question.type === 'single_choice') {
     const option = question.options.find((item) => item.id === question.answer)
-    return option ? `${option.id}. ${option.text}` : question.answer
+    return option
+      ? `${optionDisplayMark(question, question.answer, optionOrder)}. ${option.text}`
+      : question.answer
   }
   if (question.type === 'multiple_choice') {
+    if (optionOrder !== undefined) {
+      const correct = new Set(question.answer)
+      return orderOptionsByIds(question.options, optionOrder)
+        .flatMap((option, index) =>
+          correct.has(option.id)
+            ? [`${optionDisplayLabel(index)}. ${option.text}`]
+            : [],
+        )
+        .join('；')
+    }
     return question.answer
       .map((answer) => {
         const option = question.options.find((item) => item.id === answer)
@@ -216,6 +249,17 @@ export function PaperExamRunner({
     canChooseInExam &&
     (displayedQuestionType === 'single_choice' ||
       displayedQuestionType === 'multiple_choice')
+  const displayedAnswer =
+    displayedQuestionId === undefined ? undefined : exam.answers[displayedQuestionId]
+  const canSelfAssessInExam =
+    shortcutsReady &&
+    submitted &&
+    savingAssessmentId === null &&
+    (displayedQuestionType === 'fill_blank' ||
+      displayedQuestionType === 'short_answer') &&
+    displayedAnswer !== undefined &&
+    typeof displayedAnswer.response === 'string' &&
+    displayedAnswer.response.trim() !== ''
   useQuestionShortcuts(shortcuts, {
     nextQuestion: {
       enabled:
@@ -252,6 +296,18 @@ export function PaperExamRunner({
     falseAnswer: {
       enabled: canChooseInExam && displayedQuestionType === 'true_false',
       run: () => handleAnswerShortcut('falseAnswer'),
+    },
+    selfKnown: {
+      enabled: canSelfAssessInExam,
+      run: () => handleSelfAssessmentShortcut('selfKnown'),
+    },
+    selfFuzzy: {
+      enabled: canSelfAssessInExam,
+      run: () => handleSelfAssessmentShortcut('selfFuzzy'),
+    },
+    selfUnknown: {
+      enabled: canSelfAssessInExam,
+      run: () => handleSelfAssessmentShortcut('selfUnknown'),
     },
   })
 
@@ -369,8 +425,20 @@ export function PaperExamRunner({
       saveResponse(displayedQuestionId, action === 'trueAnswer')
       return
     }
-    const optionId = optionForShortcutAction(currentQuestion, action)
+    const optionId = optionForShortcutAction(
+      currentQuestion,
+      action,
+      examRef.current.optionOrders?.[displayedQuestionId],
+    )
     if (optionId !== undefined) chooseExamOption(optionId)
+  }
+
+  function handleSelfAssessmentShortcut(action: SelfAssessmentShortcutAction) {
+    if (displayedQuestionId === undefined) return
+    void handleSelfAssessment(
+      displayedQuestionId,
+      selfAssessmentForShortcutAction(action),
+    )
   }
 
   function goToExamIndex(index: number) {
@@ -415,6 +483,7 @@ export function PaperExamRunner({
 
   async function handleSelfAssessment(questionId: string, value: SelfAssessment) {
     if (savingAssessmentId !== null || submitting) return
+    if (examRef.current.answers[questionId]?.selfAssessment === value) return
     setSavingAssessmentId(questionId)
     setError(null)
     try {
@@ -549,6 +618,13 @@ export function PaperExamRunner({
             {currentQuestion.stem}
           </h2>
           <p className="question-tip">{examTip(currentQuestion)}</p>
+          {exam.optionOrders?.[displayedQuestionId] !== undefined &&
+          (currentQuestion.type === 'single_choice' ||
+            currentQuestion.type === 'multiple_choice') ? (
+            <p className="option-shuffle-note">
+              本题选项已乱序显示：选项字母按当前顺序排列，判分仍对应原选项内容；原解析中的字母可能按题库原顺序。
+            </p>
+          ) : null}
 
           {isSelfAssessedQuestion(currentQuestion) ? (
             <div className="short-answer-field">
@@ -569,7 +645,7 @@ export function PaperExamRunner({
               <legend className="sr-only">
                 {isMultiple ? '选择所有符合题意的选项' : '选择一个选项'}
               </legend>
-              {displayOptions(currentQuestion).map((option) => (
+              {displayOptions(currentQuestion, exam.optionOrders?.[displayedQuestionId]).map((option) => (
                 <label
                   className="answer-option"
                   key={option.id}
@@ -769,6 +845,14 @@ export function PaperExamRunner({
           {currentQuestion.stem}
         </h2>
 
+        {exam.optionOrders?.[displayedQuestionId] !== undefined &&
+        (currentQuestion.type === 'single_choice' ||
+          currentQuestion.type === 'multiple_choice') ? (
+          <p className="option-shuffle-note">
+            本题选项已乱序显示：选项字母按当前顺序排列，判分仍对应原选项内容；原解析中的字母可能按题库原顺序。
+          </p>
+        ) : null}
+
         {isObjective ? (
           <>
             <fieldset className="answer-options">
@@ -777,7 +861,7 @@ export function PaperExamRunner({
                   ? '选择所有符合题意的选项'
                   : '选择一个选项'}
               </legend>
-              {displayOptions(currentQuestion).map((option) => {
+              {displayOptions(currentQuestion, exam.optionOrders?.[displayedQuestionId]).map((option) => {
                 const isCorrect = correctIds.includes(option.id)
                 const isSelected =
                   answerComplete && selectedIds.includes(option.id)
@@ -840,10 +924,10 @@ export function PaperExamRunner({
                 </span>
                 <span>
                   {!answerComplete
-                    ? `未作答。正确答案：${shortCorrectAnswer(currentQuestion)}`
+                    ? `未作答。正确答案：${shortCorrectAnswer(currentQuestion, exam.optionOrders?.[displayedQuestionId])}`
                     : objectiveCorrect
                       ? '回答正确'
-                      : `回答错误。正确答案：${shortCorrectAnswer(currentQuestion)}`}
+                      : `回答错误。正确答案：${shortCorrectAnswer(currentQuestion, exam.optionOrders?.[displayedQuestionId])}`}
                 </span>
               </p>
 
@@ -851,7 +935,7 @@ export function PaperExamRunner({
                 <div className="correct-answer">
                   <h3>正确答案</h3>
                   <p className="content-text">
-                    {detailedCorrectAnswer(currentQuestion)}
+                    {detailedCorrectAnswer(currentQuestion, exam.optionOrders?.[displayedQuestionId])}
                   </p>
                 </div>
               ) : null}
@@ -932,20 +1016,26 @@ export function PaperExamRunner({
                   role="group"
                   aria-label={`${QUESTION_TYPE_LABELS[currentQuestion.type]}自评`}
                 >
-                  {SELF_ASSESSMENTS.map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      className="self-assessment__button"
-                      aria-pressed={shortAssessment === item.value}
-                      disabled={shortAssessment !== undefined || savingThisAssessment}
-                      onClick={() =>
-                        void handleSelfAssessment(displayedQuestionId, item.value)
-                      }
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                  {SELF_ASSESSMENTS.map((item) => {
+                    const shortcut = shortcuts[selfAssessmentShortcutAction(item.value)]
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        className="self-assessment__button"
+                        aria-pressed={shortAssessment === item.value}
+                        aria-keyshortcuts={
+                          shortcut === null ? undefined : ariaKeyShortcut(shortcut)
+                        }
+                        disabled={savingThisAssessment}
+                        onClick={() =>
+                          void handleSelfAssessment(displayedQuestionId, item.value)
+                        }
+                      >
+                        {item.label}
+                      </button>
+                    )
+                  })}
                 </div>
                 {savingThisAssessment ? (
                   <p className="self-assessment__status">正在保存自评…</p>
@@ -953,7 +1043,11 @@ export function PaperExamRunner({
                   <p className="self-assessment__status">
                     选择后会保存结果并更新当前得分；选“模糊 / 不会”会记入错题本。
                   </p>
-                ) : null}
+                ) : (
+                  <p className="self-assessment__status">
+                    可随时点选其他结果改评，当前得分与错题记录会同步更新。
+                  </p>
+                )}
               </div>
             ) : null}
           </section>

@@ -19,6 +19,7 @@ import {
   type SelfAssessment,
   type UserResponse,
 } from './practice'
+import { buildChoiceOptionOrders } from './optionOrder'
 import type { ValidationIssue } from './validateBank'
 
 export const PAPER_EXAM_SCHEMA_VERSION = 1 as const
@@ -61,6 +62,8 @@ export interface PaperExam {
   submittedAt?: string
   currentIndex: number
   answers: Record<string, PaperAnswerRecord>
+  /** Persisted display order of choice options for this exam instance. */
+  optionOrders?: Record<string, string[]>
 }
 
 export interface PaperGenerationIssue extends ValidationIssue {
@@ -183,6 +186,7 @@ export function generatePaperExam(
   const excluded = new Set(options.excludedQuestionIds ?? [])
   const used = new Set<string>()
   const generatedSections: PaperExamSection[] = []
+  const optionOrders: Record<string, string[]> = {}
   let totalCents = 0
 
   for (const [sectionIndex, section] of normalized.sections.entries()) {
@@ -241,6 +245,9 @@ export function generatePaperExam(
     }
 
     for (const question of ordered) used.add(question.id)
+    if (normalized.shuffleOptions === true) {
+      Object.assign(optionOrders, buildChoiceOptionOrders(ordered, random))
+    }
     generatedSections.push({
       id: section.id,
       name: section.name,
@@ -268,6 +275,7 @@ export function generatePaperExam(
     updatedAt: now,
     currentIndex: 0,
     answers: {},
+    ...(Object.keys(optionOrders).length === 0 ? {} : { optionOrders }),
   }
   if (normalized.timeLimitMinutes !== undefined) {
     exam.timeLimitMinutes = normalized.timeLimitMinutes
@@ -427,7 +435,8 @@ export function submitPaperExam(
 /**
  * Apply a post-submit reference-answer self-assessment. The reference/review
  * UI calls this only after submission and only while the answer has a
- * response. The exported name is kept for existing callers and stored data.
+ * response. Calling it again replaces the previous assessment so a misclick
+ * can be corrected. The exported name is kept for existing callers and data.
  */
 export function assessPaperShortAnswer(
   exam: PaperExam,
@@ -446,9 +455,6 @@ export function assessPaperShortAnswer(
   const answer = exam.answers[questionId]
   if (answer === undefined || !isExamResponseComplete(question, answer.response)) {
     throw new Error('未作答的题目不能自评。')
-  }
-  if (answer.selfAssessment !== undefined) {
-    throw new Error('这道题已经自评过了。')
   }
   const updatedExam: PaperExam = {
     ...exam,

@@ -19,6 +19,7 @@ import { UpdatePreview } from './components/UpdatePreview'
 import { WrongBookScreen } from './components/WrongBookScreen'
 import { CURRENT_RELEASE } from './data/releases'
 import { parseBankBytes } from './domain/parseBank'
+import { buildChoiceOptionOrders } from './domain/optionOrder'
 import { diffBanks, type BankDiff } from './domain/bankDiff'
 import type { Bank } from './domain/bank'
 import {
@@ -426,6 +427,7 @@ export default function App() {
     subjectId: string,
     questionIds: string[],
     mode: PracticeMode,
+    shuffleOptions = false,
   ): Promise<void> {
     const record = banks.find((item) => item.subjectId === subjectId)
     if (record === undefined) {
@@ -455,11 +457,20 @@ export default function App() {
       orderedIds = arrangePracticeQuestionIds(canonicalIds, mode)
     }
 
+    const orderedQuestions = orderedIds.flatMap((id) => {
+      const question = record.bank.questions.find((item) => item.id === id)
+      return question === undefined ? [] : [question]
+    })
+    const optionOrders = shuffleOptions
+      ? buildChoiceOptionOrders(orderedQuestions)
+      : undefined
+
     const session = createPracticeSession({
       subjectId,
       questionIds: orderedIds,
       sessionId: newSessionId(),
       mode,
+      ...(optionOrders === undefined ? {} : { optionOrders }),
       now: new Date().toISOString(),
     })
     await savePracticeSession(session)
@@ -568,8 +579,8 @@ export default function App() {
           existingSession={sessionBySubject.get(activeRecord.subjectId)}
           onBack={handleGoHome}
           onResume={() => handleOpenPractice(activeRecord.subjectId)}
-          onStart={(questionIds, mode) =>
-            handleStartPractice(activeRecord.subjectId, questionIds, mode)
+          onStart={(questionIds, mode, shuffleOptions) =>
+            handleStartPractice(activeRecord.subjectId, questionIds, mode, shuffleOptions)
           }
         />
       ) : currentScreen === 'practice' &&

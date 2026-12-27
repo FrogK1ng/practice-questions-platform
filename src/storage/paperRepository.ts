@@ -13,7 +13,10 @@ import {
   requestToPromise,
   transactionDone,
 } from './database'
-import { applyLearningOutcome } from './practiceRepository'
+import {
+  applyLearningOutcome,
+  applySelfAssessmentChange,
+} from './practiceRepository'
 import { markQuestionDoneInTransaction } from './questionMarkRepository'
 
 export const PAPER_RECORD_SCHEMA_VERSION = 1 as const
@@ -245,8 +248,9 @@ export async function saveSubmittedPaperExam(
 
 /**
  * Atomically save one post-submit reference-answer self-assessment together
- * with its learning record. The stored exam must already be submitted and must
- * not contain an assessment for this question yet.
+ * with its learning record. The stored exam must already be submitted. A
+ * subsequent call replaces the prior assessment as a correction of the same
+ * attempt (see applySelfAssessmentChange).
  */
 export async function savePaperExamSelfAssessment(
   exam: PaperExam,
@@ -275,21 +279,27 @@ export async function savePaperExamSelfAssessment(
     if (stored.submittedAt === undefined) {
       throw new Error('交卷后才能保存参考答案自评。')
     }
-    if (stored.answers[outcome.questionId]?.selfAssessment !== undefined) {
-      throw new Error('这道题已经自评过了。')
-    }
     if (exam.answers[outcome.questionId]?.selfAssessment !== outcome.outcome) {
       throw new Error('试卷中的参考答案自评与要保存的结果不一致。')
     }
+    const previousAssessment = stored.answers[outcome.questionId]?.selfAssessment
     const previous = await requestToPromise(
       learningStore.get([exam.subjectId, outcome.questionId]) as IDBRequest<unknown>,
     )
-    const record = applyLearningOutcome(previous, {
+    const input = {
       subjectId: exam.subjectId,
       questionId: outcome.questionId,
       outcome: outcome.outcome,
       answeredAt: outcome.answeredAt,
-    })
+    }
+    const record =
+      previousAssessment !== undefined
+        ? applySelfAssessmentChange(
+            previous,
+            { ...input, outcome: outcome.outcome },
+            previousAssessment,
+          )
+        : applyLearningOutcome(previous, input)
     learningStore.put(record)
     await markQuestionDoneInTransaction(
       markStore,

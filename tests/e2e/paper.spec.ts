@@ -146,6 +146,19 @@ test('imports a blueprint, runs an exam across reload, submits with self-assessm
     '参考自评 · 模糊': '1',
     待自评题数: '0',
   })
+  await expect(page.getByRole('button', { name: '会', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '会', exact: true }).click()
+  await expect(page.getByText(/已自评：会/)).toBeVisible()
+  expect(await readStats(scorePanel, '试卷成绩统计')).toMatchObject({
+    '参考自评 · 会': '1',
+    '参考自评 · 模糊': '0',
+  })
+  await page.getByRole('button', { name: '模糊', exact: true }).click()
+  await expect(page.getByText(/已自评：模糊/)).toBeVisible()
+  expect(await readStats(scorePanel, '试卷成绩统计')).toMatchObject({
+    '参考自评 · 会': '0',
+    '参考自评 · 模糊': '1',
+  })
 
   await page.getByRole('button', { name: /返回组卷中心/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: '组卷' })).toBeVisible()
@@ -187,8 +200,15 @@ test('quick random grouping reports a shortage atomically and then creates a reu
 
   await titleInput.fill('随机小测卷')
   await countInput.fill('1')
+  await page.getByRole('checkbox', { name: '打乱选择题选项' }).check()
   await page.getByRole('button', { name: '生成随机试卷' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '随机小测卷' })).toBeVisible()
+  const optionIds = await page
+    .locator('.answer-option input')
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
+  expect(optionIds.join('')).not.toBe('ABCD')
+  expect([...optionIds].sort().join('')).toBe('ABCD')
+  await expect(page.locator('.answer-option__key')).toHaveText(['A', 'B', 'C', 'D'])
   await page.getByRole('button', { name: /保存并退出考试/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: '组卷' })).toBeVisible()
   await expect(page.locator('.current-exam-card')).toContainText('进行中 · 已答 0 / 1 题')
@@ -199,5 +219,21 @@ test('quick random grouping reports a shortage atomically and then creates a reu
   await expect(blueprintCard).toHaveCount(1)
   await expect(blueprintCard).toContainText('随机组卷')
   await expect(blueprintCard).toContainText('1 个大题')
+  await expect(blueprintCard).toContainText('选择题选项乱序')
   await expectNoHorizontalOverflow(page)
+
+  await page.reload()
+  await expect(page.getByRole('region', { name: '本地题库' })).toBeVisible()
+  await openPaperCenter(page)
+  const currentExam = page
+    .locator('.current-exam-card')
+    .filter({ hasText: '随机小测卷' })
+  await currentExam.getByRole('button', { name: '继续考试' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '随机小测卷' })).toBeVisible()
+  expect(
+    await page
+      .locator('.answer-option input')
+      .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value)),
+  ).toEqual(optionIds)
+  await expect(page.locator('.answer-option__key')).toHaveText(['A', 'B', 'C', 'D'])
 })

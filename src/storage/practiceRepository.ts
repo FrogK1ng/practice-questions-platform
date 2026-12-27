@@ -5,6 +5,7 @@ import {
   learningOutcomeFromAnswer,
   type LearningOutcome,
   type PracticeSession,
+  type SelfAssessment,
 } from '../domain/practice'
 import {
   LEARNING_RECORD_STORE_NAME,
@@ -170,6 +171,65 @@ export function applyLearningOutcome(
   return buildNextLearningRecord(normalized, input)
 }
 
+/**
+ * Apply a changed self-assessment for an already-assessed answer. This is a
+ * correction of the same attempt, not a new attempt:
+ * - review → known reverses the one wrong-book increment caused by this
+ *   attempt (an older wrong-book entry stays active);
+ * - known → review adds one wrong-book increment and reactivates the entry;
+ * - fuzzy ↔ unknown stays a review outcome without counting the attempt twice.
+ * If the stored record no longer reflects the prior assessment (for example a
+ * newer attempt has since overwritten it), fall back to a normal outcome.
+ */
+export function applySelfAssessmentChange(
+  previous: unknown,
+  input: {
+    subjectId: string
+    questionId: string
+    outcome: SelfAssessment
+    answeredAt: string
+  },
+  previousAssessment: SelfAssessment,
+): LearningRecord {
+  const normalized =
+    previous === undefined ? undefined : upgradeLearningRecord(previous)
+  if (normalized === undefined || normalized.lastOutcome !== previousAssessment) {
+    return buildNextLearningRecord(normalized, input)
+  }
+  if (previousAssessment === input.outcome) return normalized
+
+  const wasReview = needsReview(previousAssessment)
+  const isReview = needsReview(input.outcome)
+  if (wasReview && !isReview) {
+    const wrongCount = Math.max(normalized.wrongCount - 1, 0)
+    const record: LearningRecord = {
+      ...normalized,
+      wrongCount,
+      inWrongBook: normalized.inWrongBook && wrongCount > 0,
+      lastOutcome: input.outcome,
+    }
+    if (!record.inWrongBook) {
+      delete record.resolution
+      delete record.resolvedAt
+    }
+    return record
+  }
+  if (!wasReview && isReview) {
+    const record: LearningRecord = {
+      ...normalized,
+      wrongCount: normalized.wrongCount + 1,
+      inWrongBook: true,
+      lastOutcome: input.outcome,
+      lastAnsweredAt: input.answeredAt,
+    }
+    delete record.resolution
+    delete record.resolvedAt
+    return record
+  }
+  // fuzzy ↔ unknown: still the same wrong-book attempt.
+  return { ...normalized, lastOutcome: input.outcome }
+}
+
 export async function listPracticeSessions(): Promise<PracticeSession[]> {
   const database = await openAppDatabase()
   try {
@@ -255,19 +315,40 @@ export async function savePracticeAnswer(
       session.subjectId,
       questionId,
     ]) as IDBRequest<unknown>
+    const storedSessionRequest = sessionStore.get(session.subjectId) as IDBRequest<unknown>
     // The transaction cannot complete before the put calls below. Mark any
     // early rejection as handled, then await the same promise after writing.
     void done.catch(() => undefined)
     const rawPrevious = await requestToPromise(existingRequest)
+    const rawStoredSession = await requestToPromise(storedSessionRequest)
     const previous =
       rawPrevious === undefined ? undefined : upgradeLearningRecord(rawPrevious)
-
-    const record = buildNextLearningRecord(previous, {
+    const storedSession =
+      typeof rawStoredSession === 'object' && rawStoredSession !== null
+        ? (rawStoredSession as PracticeSession)
+        : undefined
+    const storedAnswer =
+      storedSession?.sessionId === session.sessionId
+        ? storedSession.answers[questionId]
+        : undefined
+    const previousAssessment =
+      storedAnswer?.kind === 'short_answer'
+        ? storedAnswer.selfAssessment
+        : undefined
+    const input = {
       subjectId: session.subjectId,
       questionId,
       outcome,
       answeredAt: answer.submittedAt,
-    })
+    }
+    const record =
+      answer.kind === 'short_answer' &&
+      previousAssessment !== undefined &&
+      previousAssessment !== null &&
+      outcome !== 'correct' &&
+      outcome !== 'incorrect'
+        ? applySelfAssessmentChange(previous, { ...input, outcome }, previousAssessment)
+        : buildNextLearningRecord(previous, input)
 
     sessionStore.put(session)
     learningStore.put(record)

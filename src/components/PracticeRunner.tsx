@@ -15,9 +15,20 @@ import {
   ariaKeyShortcut,
   formatShortcut,
   type ChoiceOptionAction,
+  type SelfAssessmentShortcutAction,
   type ShortcutBindings,
 } from '../domain/keyboard'
-import { optionForShortcutAction } from '../domain/questionShortcuts'
+import {
+  optionForShortcutAction,
+  selfAssessmentForShortcutAction,
+  selfAssessmentShortcutAction,
+} from '../domain/questionShortcuts'
+import {
+  correctChoiceDisplayMarks,
+  optionDisplayLabel,
+  optionDisplayMark,
+  orderOptionsByIds,
+} from '../domain/optionOrder'
 import {
   PRACTICE_MODE_LABELS,
   SELF_ASSESSMENTS,
@@ -67,12 +78,15 @@ function errorText(error: unknown, fallback: string): string {
     : fallback
 }
 
-function displayOptions(question: Question): DisplayOption[] {
+function displayOptions(
+  question: Question,
+  optionOrder?: readonly string[],
+): DisplayOption[] {
   if (question.type === 'single_choice' || question.type === 'multiple_choice') {
-    return question.options.map((option) => ({
+    return orderOptionsByIds(question.options, optionOrder).map((option, index) => ({
       id: option.id,
       text: option.text,
-      mark: option.id,
+      mark: optionOrder === undefined ? option.id : optionDisplayLabel(index),
     }))
   }
   if (question.type === 'true_false') {
@@ -135,19 +149,38 @@ function correctOptionIds(question: Question): string[] {
   return []
 }
 
-function shortCorrectAnswer(question: Question): string {
-  if (question.type === 'single_choice') return question.answer
-  if (question.type === 'multiple_choice') return question.answer.join('、')
+function shortCorrectAnswer(
+  question: Question,
+  optionOrder?: readonly string[],
+): string {
+  if (question.type === 'single_choice' || question.type === 'multiple_choice') {
+    return correctChoiceDisplayMarks(question, optionOrder).join('、')
+  }
   if (question.type === 'true_false') return question.answer ? '正确' : '错误'
   return ''
 }
 
-function detailedCorrectAnswer(question: Question): string {
+function detailedCorrectAnswer(
+  question: Question,
+  optionOrder?: readonly string[],
+): string {
   if (question.type === 'single_choice') {
     const option = question.options.find((item) => item.id === question.answer)
-    return option ? `${option.id}. ${option.text}` : question.answer
+    return option
+      ? `${optionDisplayMark(question, question.answer, optionOrder)}. ${option.text}`
+      : question.answer
   }
   if (question.type === 'multiple_choice') {
+    if (optionOrder !== undefined) {
+      const correct = new Set(question.answer)
+      return orderOptionsByIds(question.options, optionOrder)
+        .flatMap((option, index) =>
+          correct.has(option.id)
+            ? [`${optionDisplayLabel(index)}. ${option.text}`]
+            : [],
+        )
+        .join('；')
+    }
     return question.answer
       .map((answer) => {
         const option = question.options.find((item) => item.id === answer)
@@ -248,7 +281,8 @@ function PracticeQuestionView({
   const chapterName =
     bank.chapters.find((chapter) => chapter.id === question.chapterId)?.name ??
     question.chapterId
-  const options = displayOptions(question)
+  const optionOrder = session.optionOrders?.[questionId]
+  const options = displayOptions(question, optionOrder)
   const isMultiple = question.type === 'multiple_choice'
   const isAnswered = recorded !== undefined
   const answerComplete = isAnswerComplete(recorded)
@@ -354,7 +388,7 @@ function PracticeQuestionView({
   }
 
   async function handleSelfAssessment(value: SelfAssessment) {
-    if (saving || shortRecord === undefined || shortRecord.selfAssessment !== null) {
+    if (saving || shortRecord === undefined || shortRecord.selfAssessment === value) {
       return
     }
     const now = new Date().toISOString()
@@ -412,13 +446,17 @@ function PracticeQuestionView({
   }
 
   function chooseChoiceByShortcut(action: ChoiceOptionAction) {
-    const optionId = optionForShortcutAction(question, action)
+    const optionId = optionForShortcutAction(question, action, optionOrder)
     if (optionId !== undefined) toggleOption(optionId)
   }
 
   function chooseTrueFalseByShortcut(value: boolean) {
     if (question.type !== 'true_false') return
     toggleOption(value ? 'true' : 'false')
+  }
+
+  function handleSelfAssessmentShortcut(action: SelfAssessmentShortcutAction) {
+    void handleSelfAssessment(selfAssessmentForShortcutAction(action))
   }
 
   const canChooseBeforeSubmit = shortcutsEnabled && !isAnswered && !saving
@@ -461,6 +499,18 @@ function PracticeQuestionView({
     falseAnswer: {
       enabled: canChooseBeforeSubmit && question.type === 'true_false',
       run: () => chooseTrueFalseByShortcut(false),
+    },
+    selfKnown: {
+      enabled: shortcutsEnabled && shortRecord !== undefined && !saving,
+      run: () => handleSelfAssessmentShortcut('selfKnown'),
+    },
+    selfFuzzy: {
+      enabled: shortcutsEnabled && shortRecord !== undefined && !saving,
+      run: () => handleSelfAssessmentShortcut('selfFuzzy'),
+    },
+    selfUnknown: {
+      enabled: shortcutsEnabled && shortRecord !== undefined && !saving,
+      run: () => handleSelfAssessmentShortcut('selfUnknown'),
     },
   })
 
@@ -603,6 +653,13 @@ function PracticeQuestionView({
             </fieldset>
           )}
 
+          {optionOrder !== undefined &&
+          (question.type === 'single_choice' || question.type === 'multiple_choice') ? (
+            <p className="option-shuffle-note">
+              本题选项已乱序显示：选项字母按当前顺序排列，判分仍对应原选项内容；原解析中的字母可能按题库原顺序。
+            </p>
+          ) : null}
+
           {!isAnswered ? (
             <div className="question-submit-row">
               <button
@@ -642,14 +699,16 @@ function PracticeQuestionView({
                 <span>
                   {objectiveRecord.outcome === 'correct'
                     ? '回答正确'
-                    : `回答错误。正确答案：${shortCorrectAnswer(question)}`}
+                    : `回答错误。正确答案：${shortCorrectAnswer(question, optionOrder)}`}
                 </span>
               </p>
 
               {objectiveRecord.outcome === 'incorrect' ? (
                 <div className="correct-answer">
                   <h3>正确答案</h3>
-                  <p className="content-text">{detailedCorrectAnswer(question)}</p>
+                  <p className="content-text">
+                    {detailedCorrectAnswer(question, optionOrder)}
+                  </p>
                 </div>
               ) : null}
 
@@ -699,18 +758,24 @@ function PracticeQuestionView({
                   role="group"
                   aria-label={`${QUESTION_TYPE_LABELS[question.type]}自评`}
                 >
-                  {SELF_ASSESSMENTS.map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      className="self-assessment__button"
-                      aria-pressed={shortRecord.selfAssessment === item.value}
-                      disabled={shortRecord.selfAssessment !== null || saving}
-                      onClick={() => void handleSelfAssessment(item.value)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                  {SELF_ASSESSMENTS.map((item) => {
+                    const shortcut = shortcuts[selfAssessmentShortcutAction(item.value)]
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        className="self-assessment__button"
+                        aria-pressed={shortRecord.selfAssessment === item.value}
+                        aria-keyshortcuts={
+                          shortcut === null ? undefined : ariaKeyShortcut(shortcut)
+                        }
+                        disabled={saving}
+                        onClick={() => void handleSelfAssessment(item.value)}
+                      >
+                        {item.label}
+                      </button>
+                    )
+                  })}
                 </div>
                 {shortRecord.selfAssessment === null ? (
                   <p className="self-assessment__status">
@@ -723,6 +788,7 @@ function PracticeQuestionView({
                     shortRecord.selfAssessment === 'unknown'
                       ? '已记入错题记录。'
                       : '已记录为掌握。'}
+                    {' '}可随时点选其他结果改评。
                   </p>
                 )}
               </div>

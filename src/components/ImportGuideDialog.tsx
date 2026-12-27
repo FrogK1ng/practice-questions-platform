@@ -2,9 +2,11 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import demoBankV2 from '../../docs/examples/demo-bank-v2.json'
+import { buildImportGuidePrompt } from '../data/importGuidePrompt'
 
 const DEMO_BANK_JSON = JSON.stringify(demoBankV2, null, 2)
 const DEMO_BANK_HREF = `data:application/json;charset=utf-8,${encodeURIComponent(DEMO_BANK_JSON)}`
@@ -17,6 +19,38 @@ export function ImportGuideDialog({ onClose }: ImportGuideDialogProps) {
   const dialogRef = useRef<HTMLElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  const [copyStatus, setCopyStatus] = useState<string | null>(null)
+
+  async function copyGuideToClipboard(): Promise<void> {
+    setCopyStatus('正在复制…')
+    const text = buildImportGuidePrompt()
+    try {
+      if (typeof navigator.clipboard?.writeText === 'function') {
+        await navigator.clipboard.writeText(text)
+        setCopyStatus('已复制格式要求与示例，可直接粘贴给 AI。')
+        return
+      }
+    } catch {
+      // Fall through to the selection-based copy path.
+    }
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    try {
+      const copied =
+        typeof document.execCommand === 'function' && document.execCommand('copy')
+      if (!copied) throw new Error('Clipboard copy was not available.')
+      setCopyStatus('已复制格式要求与示例，可直接粘贴给 AI。')
+    } catch {
+      setCopyStatus('复制失败，请手动选择要求文字复制。')
+    } finally {
+      textarea.remove()
+    }
+  }
 
   useEffect(() => {
     const previousFocus = document.activeElement
@@ -96,10 +130,25 @@ export function ImportGuideDialog({ onClose }: ImportGuideDialogProps) {
               的规范化 JSON。一个文件描述一个科目，不是任意文本、Word 或 PDF；格式不符会整份拒绝。
             </p>
           </div>
-          <button type="button" className="small-button" onClick={onClose}>
-            关闭说明
-          </button>
+          <div className="guide-header-actions">
+            <button
+              type="button"
+              className="small-button small-button--primary"
+              onClick={() => void copyGuideToClipboard()}
+            >
+              复制格式要求（给 AI）
+            </button>
+            <button type="button" className="small-button" onClick={onClose}>
+              关闭说明
+            </button>
+          </div>
         </header>
+
+        {copyStatus !== null ? (
+          <p className="guide-copy-status" role="status">
+            {copyStatus}
+          </p>
+        ) : null}
 
         <section className="guide-section">
           <h3>1. 文件与顶层结构</h3>

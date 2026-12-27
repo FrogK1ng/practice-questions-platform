@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | v0.1.7 |
+| 版本 | v0.1.8 |
 | 更新日期 | 2026-12-26 |
 | 覆盖范围 | 题库包导入格式（`schemaVersion: 1` / `2`）、试卷蓝图格式（`schemaVersion: 1`） |
 
@@ -194,6 +194,7 @@
 | `bankId` | string | 是 | 来源科目的 `subject.id`，必须已导入 |
 | `timeLimitMinutes` | integer | 否 | 考试时长（分钟），正整数；省略表示不限时 |
 | `seed` | integer | 否 | 随机种子，用于复现同一份试卷的抽题与乱序；省略时由程序生成并记录在生成结果里 |
+| `shuffleOptions` | boolean | 否 | v0.1.8 新增；为 `true` 时，在抽题后随机打乱各单选 / 多选题的选项显示顺序，并把顺序保存到试卷 `optionOrders`；省略或 `false` 保持题库原顺序 |
 | `sections` | array | 是 | 非空数组，每个元素是一节 / 一道大题 |
 
 ### 3.2 `sections[]`
@@ -228,9 +229,9 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 
 1. 校验蓝图结构与引用；校验失败不得开始抽题。
 2. 按 `sections` 数组顺序逐节处理：从满足 `type` 与 `filters`、且**整卷尚未使用过**的题目中，不放回抽取 `count` 道。若可用题不足，整份试卷生成失败，报告 `section.id`、需要多少、还缺多少；不得用其他题顶替或重复用题。
-3. 按该节的 `order` 排列：`sequential` 用规范顺序，`reverse` 用规范顺序的倒序，`random` 用无放回随机排列。若提供了 `seed`，随机过程必须可复现。
+3. 按该节的 `order` 排列：`sequential` 用规范顺序，`reverse` 用规范顺序的倒序，`random` 用无放回随机排列。若 `shuffleOptions: true`，接着用同一个种子随机流为各单选 / 多选题生成不保持原顺序的选项 id 顺序；相同 `seed` 可复现同一选项顺序。若提供了 `seed`，随机过程必须可复现（蓝图的 `shuffleOptions` 布尔值必须通过校验，其他类型报 `INVALID_TYPE`）。
 4. 全部节都成功后才形成试卷实例，保存蓝图快照、实际抽中的题目 id 列表和所用 `seed`；中途失败不留下半份试卷。
-5. 开始作答前只显示标题、分节结构和总分，不显示答案。考试模式交卷后才显示正确答案与解析；简答题交卷后显示参考答案并让用户自评。
+5. 开始作答前只显示标题、分节结构和总分，不显示答案。考试模式交卷后才显示正确答案与解析；简答题、填空题交卷后显示参考答案并让用户自评，可改评。
 
 > 2026-12-25 实现说明：每一节都从候选中按 `seed` 驱动随机无放回抽取，再按该节 `order` 排列；`timeLimitMinutes` 当前只保存和显示为建议时长，到点强制交卷尚未实现（见 [DECISIONS.md 第四片实施记录](DECISIONS.md#第四片实施记录2026-12-25)）。
 
@@ -267,17 +268,19 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 ### 4.2 `practiceSessions`
 
 - `keyPath: 'subjectId'`；每个科目保留最近一轮练习（进行中或已完成）。
-- 字段：`storageVersion: 2`、`sessionId`、`subjectId`、`mode`（`sequential` / `reverse` / `random` / `custom`）、`questionIds`（本轮作答顺序，不重复）、`currentIndex`、`answers`、`createdAt`、`updatedAt`、`completedAt?`。
+- 字段：`storageVersion: 2`、`sessionId`、`subjectId`、`mode`（`sequential` / `reverse` / `random` / `custom`）、`questionIds`（本轮作答顺序，不重复）、`optionOrders?`、`currentIndex`、`answers`、`createdAt`、`updatedAt`、`completedAt?`。
 - 顺序 / 倒序 / 乱序先取规范范围，分别保持、整体反转、在新一轮创建时随机打乱；自定义模式保存用户逐题加入并调整后的顺序。`questionIds` 是已经排好的最终顺序，`currentIndex` 指向这个数组位置；题目身份仍用 `questionId`。随机顺序在本轮创建时固定，刷新续练不会重新打乱；“同范围再练”会按 `mode` 创建新一轮（乱序重新打乱，自定义沿用同一自定义顺序）。
+- `optionOrders`（v0.1.8 起可选）是 `{ [questionId]: optionId[] }`，只在开始练习时勾选“打乱选择题选项”且有单选题 / 多选题时写入。它保存该轮实际显示顺序；刷新、退出、继续作答都必须沿用，重新开始才按当次选择生成。存储的选项 id、文字、`answer` 引用和解析原文不变；显示时该题按顺序位置的字母重新标为 A、B、C……，快捷键 A–D 对应当前显示的字母（映射回原选项 id），结果反馈中的正确选项字母也按本次显示位置显示。界面需提示解析原文中的字母可能按原题顺序。读取时若旧顺序缺少当前题库的新选项，未知 id 忽略、重复 id 跳过、缺失选项追加；没有 `optionOrders` 表示按题库原顺序并沿用原选项 id 作为显示字母。
 - `answers` 是以 `questionId` 为键的记录：
   - 客观题：`{ kind: 'objective', response, outcome: 'correct' | 'incorrect', submittedAt }`，`response` 为选项 id、选项 id 数组或布尔值；
-  - 参考答案题（简答题或填空题）：`{ kind: 'short_answer', response, selfAssessment: 'known' | 'fuzzy' | 'unknown' | null, submittedAt, assessedAt? }`。`kind: 'short_answer'` 是为兼容旧会话保留的存储判别值，两种文字题共用；题目实际类型以当前 `bank.questions[].type` 为准。选择“模糊 / 不会”前 `selfAssessment` 为 `null`，此时不可继续下一题。
+  - 参考答案题（简答题或填空题）：`{ kind: 'short_answer', response, selfAssessment: 'known' | 'fuzzy' | 'unknown' | null, submittedAt, assessedAt? }`。`kind: 'short_answer'` 是为兼容旧会话保留的存储判别值，两种文字题共用；题目实际类型以当前 `bank.questions[].type` 为准。选择“模糊 / 不会”前 `selfAssessment` 为 `null`，此时不可继续下一题。自评提交后仍可改为另一个结果，`selfAssessment` 覆盖为新值、`assessedAt` 记录最近改评时间；`submittedAt` 与作答文字不变。
 
 ### 4.3 `learningRecords`
 
 - `keyPath: ['subjectId', 'questionId']`，并在 `subjectId` 上建普通索引；不是按题目下标关联。
 - 字段：`storageVersion: 2`、`subjectId`、`questionId`、`inWrongBook`、`wrongCount`、`lastOutcome`（`correct` / `incorrect` / `known` / `fuzzy` / `unknown`）、`lastAnsweredAt`、`resolution?`（`mastered` / `removed`）、`resolvedAt?`。
 - 客观题答错或简答题 / 填空题自评“模糊 / 不会”时 `inWrongBook = true` 且 `wrongCount` 加一；答对 / 自评“会”不回退 `inWrongBook`（不自动移出）。错题本页面只展示 `inWrongBook = true` 且题目仍存在于当前题库的记录。
+- **改评（v0.1.8）**：同一轮作答已自评后再次选择结果不是新作答，而是纠正本次自评。`known` → `fuzzy / unknown` 记一次需要复习（`wrongCount + 1`、进入错题本并清除此前 resolution）；`fuzzy / unknown` → `known` 撤回本次的一次错题计数（`wrongCount` 减到不低于 0；`inWrongBook` 仅在计数仍大于 0 且之前已有错题时保留，不会清除更早错题）；`fuzzy ↔ unknown` 只是同一需复习结果切换，不重复增加 `wrongCount`。若存储记录已被另一轮更新的结果覆盖，则按普通新结果处理。
 - 用户手动“标记已掌握”或“移出”时，记录改为 `inWrongBook = false`，写入 `resolution` 与 `resolvedAt`，但保留作答历史与 `wrongCount`。若之后又答错 / 自评没把握，记录重新 `inWrongBook = true`、`wrongCount` 再加一，并清除旧的 `resolution` / `resolvedAt`。已归档记录目前不在页面展示，也没有手动恢复按钮。
 
 ### 4.4 题库更新与恢复
@@ -298,9 +301,10 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 ### 4.6 `paperExams`
 
 - `keyPath: 'subjectId'`；每个科目保留最近一份当前试卷（进行中或已交卷），新试卷替换同科旧试卷。没有多份考试历史。
-- 字段：`storageVersion: 1`、`examId`、`subjectId`、`bankId`、`title`、`blueprint`（生成时的蓝图快照）、`seed`（实际使用的随机种子）、`sections`、`totalPoints`、`timeLimitMinutes?`、`createdAt`、`startedAt`、`updatedAt`、`submittedAt?`、`currentIndex`、`answers`。
+- 字段：`storageVersion: 1`、`examId`、`subjectId`、`bankId`、`title`、`blueprint`（生成时的蓝图快照）、`seed`（实际使用的随机种子）、`sections`、`totalPoints`、`timeLimitMinutes?`、`optionOrders?`、`createdAt`、`startedAt`、`updatedAt`、`submittedAt?`、`currentIndex`、`answers`。
 - `sections[]`：`{ id, name, type, questionIds, pointsPerQuestion, order }`。`questionIds` 是这份试卷的实际抽题结果与节内顺序，同一道题不会跨节出现；`totalPoints` 由程序按各节题量与每题分值计算。
-- `answers` 以 `questionId` 为键：`{ response, savedAt, selfAssessment?, assessedAt? }`。`response` 形状与练习会话相同，但交卷前不存 `outcome`；`selfAssessment` 只用于交卷后的简答题自评（`known` / `fuzzy` / `unknown`）。
+- `optionOrders?`（v0.1.8 起可选）在蓝图含 `shuffleOptions: true` 时保存该试卷各单选 / 多选题的选项显示顺序；显示字母重排、快捷键映射与反馈规则均与练习会话的 `optionOrders` 相同。没有该字段表示按题库原顺序并沿用原选项 id 作为显示字母。它随当前试卷保存，刷新、继续考试与交卷后复盘均使用同一顺序。
+- `answers` 以 `questionId` 为键：`{ response, savedAt, selfAssessment?, assessedAt? }`。`response` 形状与练习会话相同，但交卷前不存 `outcome`；`selfAssessment` 只用于交卷后的填空题 / 简答题参考自评（`known` / `fuzzy` / `unknown`），再次选择可覆盖为新结果并可更新 `assessedAt`；改评对错题本与 `wrongCount` 的修正同 4.3。
 - 交卷时在同一个 IndexedDB 事务中写入 `submittedAt`、锁定答案并回写已作答客观题的 `learningRecords`；随后简答题自评也通过同一事务更新试卷与学习记录。没有作答的题按 0 分计，不写入错题记录。
 - 成绩由程序实时计算：客观题完全正确得该题满分，否则 0 分；简答题由用户对照参考答案自评，“会”得该题满分，“模糊 / 不会”得 0 分。只要仍有已作答简答题未自评，界面只显示“当前得分”并给出待自评数量；全部自评后才显示“最终得分”。未作答简答题不参与自评。
 - `timeLimitMinutes` 在本版只作为“建议时长”显示，**不强制倒计时或自动交卷**（留待后续版本）。蓝图省略 `seed` 时会在生成时产生新种子并记录在 `seed`；同一份试卷刷新续答不会重新抽题。
@@ -309,18 +313,18 @@ totalPoints = Σ (section.count × section.pointsPerQuestion)
 
 - `keyPath: ['subjectId', 'questionId']`；按稳定题目 id 记录“已做过”，与错题本 / `learningRecords` 相互独立（标记或解除标记不会改写错题、正确次数等）。
 - 字段：`storageVersion: 1`、`subjectId`、`questionId`、`done`（boolean）、`source`（`auto` / `manual`）、`updatedAt`。
-- 自动标记：练习中客观题答案提交并形成学习记录时、简答题完成自评后；考试交卷时已作答的客观题、考试后完成自评的简答题。未作答不标记，练习简答题仅提交文字但尚未自评时也不标记。自动写入与对应的 session / learningRecords（或 exam / learningRecords）处于同一个 IndexedDB 事务，`done` 已为 `true` 的旧记录不重复写入、不覆盖来源。
+- 自动标记：练习中客观题答案提交并形成学习记录时、填空题 / 简答题完成自评后；考试交卷时已作答的客观题、考试后完成自评的填空题 / 简答题。未作答不标记，练习文字题仅提交文字但尚未自评时也不标记。自动写入与对应的 session / learningRecords（或 exam / learningRecords）处于同一个 IndexedDB 事务，`done` 已为 `true` 的旧记录不重复写入、不覆盖来源。
 - 手动切换：题库浏览页的“已做过”复选框。显式解除时保存 `done: false, source: 'manual'`（不删除记录），从而不会让旧自动记录重新出现；以后再作答可再次自动改为 `done: true`。手动标记来源为 `manual`。
 - v3→v4 升级时，对每条已有 `learningRecords` 记录回填一条 `{ done: true, source: 'auto', updatedAt: lastAnsweredAt }`（缺失时间用迁移时刻），只填补新增 store，不删除旧数据。
 - 组卷与练习范围排除：随机组卷和已保存蓝图在抽题前，可把该科目 `done: true` 的 id 作为 `excludedQuestionIds` 传入生成器；默认传入，组卷页“无视已做标记”时不传。排除发生在候选筛选阶段，因此可能触发整卷 `SECTION_SHORTAGE`。练习范围页则读取该科目的 `questionMarks`，在未勾选“无视已做标记”时用 `done: false` 的当前题库题目计算分面计数与候选题，默认不包含已做题目；该开关只影响当前页面、不写入数据库。两处开关都不修改标记，也不改写已保存的会话或已生成的试卷；`paperExams` 不受后续标记变化影响。
 
 ### 4.8 设置（localStorage）
 
-- 键：`practice-questions-platform.settings.v1`（沿用旧键名）；当前值：`{ storageVersion: 2, shortcuts: ShortcutBindings, snowEnabled: boolean }`。
-- `ShortcutBindings` 固定包含八个动作，每项为 `KeyShortcut | null`：`nextQuestion`（下一题）、`submitAnswer`（提交答案）、`optionA`、`optionB`、`optionC`、`optionD`（选择题选项，按选项 id 的字母优先，缺失时按第一个至第四个选项位置回退）、`trueAnswer`（判断“正确”）、`falseAnswer`（判断“错误”）。默认八项全部为 `null`，`snowEnabled: true`。
+- 键：`practice-questions-platform.settings.v1`（沿用旧键名）；当前值：`{ storageVersion: 3, shortcuts: ShortcutBindings, snowEnabled: boolean }`。
+- `ShortcutBindings` 固定包含十一个动作，每项为 `KeyShortcut | null`：`nextQuestion`（下一题）、`submitAnswer`（提交答案；文字题即“提交并查看参考答案”）、`optionA`、`optionB`、`optionC`、`optionD`（选择题选项；未乱序时按原选项 id 的字母优先，缺失时按第一个至第四个选项位置回退；启用 `optionOrders` 时 A–D 对应当前显示的第 1–4 个选项，即选回顺序数组中该位置的原始选项 id）、`trueAnswer`（判断“正确”）、`falseAnswer`（判断“错误”）、`selfKnown`、`selfFuzzy`、`selfUnknown`（参考答案自评“会 / 模糊 / 不会”，v0.1.8 新增，适用于练习提交后和考试交卷后的复盘页，可首次自评或改评）。默认十一项全部为 `null`，`snowEnabled: true`。
 - `KeyShortcut`：`{ key: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }`。`key` 为规范化后的 `KeyboardEvent.key`（字符小写、空格为 `Space`）；修饰键单独不能作为绑定，`Tab` 和 `Esc` 不参与绑定。
-- 同一组合键可在**不会同时启用**的动作间共用：`nextQuestion` ↔ `submitAnswer`（练习未提交时只有提交可用、提交后只有下一题可用；考试没有单题提交），以及任意选择题选项（`optionA`–`optionD`）↔ 任意判断题动作（`trueAnswer` / `falseAnswer`，题型互斥）。会同时可用的操作仍视为冲突，例如选项 A 与选项 B、正确与错误、提交答案与选项 A、下一题与选项 A（考试作答时下一题与选项都可能可用）。设置弹窗录入冲突键时会把冲突的原动作改为 `null` 并提示；可共用的绑定则保留。`isShortcutBindings` 用同一规则校验；冲突的同键绑定、缺字段、未知版本、键对象形状错误或损坏值视为无效并回退默认值。
-- 迁移：旧 v1 值 `{ storageVersion: 1, nextQuestionShortcut: KeyShortcut | null, snowEnabled: boolean }` 在读取时自动迁移为 v2，保留 `nextQuestionShortcut` 到 `shortcuts.nextQuestion` 和原 `snowEnabled`，其余七个快捷键为 `null`；下次保存写回 v2。该 schema 只是浏览器偏好，不影响 IndexedDB 的题库与学习数据。
+- 同一组合键可在**不会同时启用**的动作间共用：`nextQuestion` ↔ `submitAnswer`（练习未提交时只有提交可用、提交后只有下一题可用；考试没有单题提交）；任意选择题选项（`optionA`–`optionD`）↔ 任意判断题动作（`trueAnswer` / `falseAnswer`，题型互斥）；v0.1.8 起任意自评动作（`selfKnown` / `selfFuzzy` / `selfUnknown`）可与 `submitAnswer`（文字题提交前后阶段互斥）、任意选择题选项或任意判断题动作（文字题与客观题不会同题出现）共用。会同时可用的操作仍视为冲突，例如选项 A 与选项 B、正确与错误、提交答案与选项 A、下一题与选项 A；自评三键彼此不能共用，自评与下一题也不能共用（自评后下一题可能可用，且自评仍可用于改评）。设置弹窗录入冲突键时会把冲突的原动作改为 `null` 并提示；可共用的绑定则保留。`isShortcutBindings` 用同一规则校验；冲突的同键绑定、缺字段、未知版本、键对象形状错误或损坏值视为无效并回退默认值。
+- 迁移：旧 v1 值 `{ storageVersion: 1, nextQuestionShortcut: KeyShortcut | null, snowEnabled: boolean }` 在读取时自动迁移到当前 schema，保留 `nextQuestionShortcut` 到 `shortcuts.nextQuestion` 和原 `snowEnabled`，其余十个快捷键为 `null`；旧 v2 值（`storageVersion: 2`，八动作 `shortcuts`）保留原有八个绑定与 `snowEnabled`，新三个自评快捷键为 `null`；下次保存写回 v3。该 schema 只是浏览器偏好，不影响 IndexedDB 的题库与学习数据。
 
 ## 5. 版本与兼容
 

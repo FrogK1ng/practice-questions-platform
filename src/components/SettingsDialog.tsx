@@ -43,14 +43,25 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     id: 'submit',
     title: '提交作答',
     description:
-      '练习中提交当前答案。焦点在文字输入框时，提交快捷键需要包含 Ctrl / Alt / Win 才会直接触发。',
+      '练习中提交当前答案；对简答题、填空题即“提交并查看参考答案”。焦点在文字输入框时，提交快捷键需要包含 Ctrl / Alt / Win 才会直接触发。',
     items: [{ action: 'submitAnswer', label: '提交答案' }],
+  },
+  {
+    id: 'selfAssessment',
+    title: '参考答案自评',
+    description:
+      '简答题或填空题提交后选择“会 / 模糊 / 不会”；自评后仍可再次按键改评。只对当前题目的可用自评生效。',
+    items: [
+      { action: 'selfKnown', label: '自评“会”' },
+      { action: 'selfFuzzy', label: '自评“模糊”' },
+      { action: 'selfUnknown', label: '自评“不会”' },
+    ],
   },
   {
     id: 'choices',
     title: '选择题选项',
     description:
-      '单选题按一下即选中；多选题按一下选中，再按一下取消。只对单选题、多选题生效；选项 A–D 之间不能共用按键，但可与判断题共用。',
+      '单选题按一下即选中；多选题按一下选中，再按一下取消。只对单选题、多选题生效；打乱选项后 A–D 对应本次显示的字母。选项之间不能共用按键，但可与判断题共用。',
     items: [
       { action: 'optionA', label: '选项 A' },
       { action: 'optionB', label: '选项 B' },
@@ -257,7 +268,7 @@ export function SettingsDialog({
           <p className="kicker">KEYBOARD / 快捷键</p>
           <h3 id={`${titleId}-keys`}>快捷键控制</h3>
           <p id={shortcutHelpId} className="field-hint settings-help settings-help--top">
-            所有快捷键默认都未绑定。不会同时启用的操作可以共用同一个按键：下一题与提交答案；任意选择题选项与任意判断题选项。其余同键组合会冲突，录入时自动从原操作清除并提示。Tab 和 Esc 不能绑定；在文字输入框中输入时不会抢占文字，文字题的提交快捷键需带 Ctrl / Alt / Win。
+            所有快捷键默认都未绑定。不会同时启用的操作可以共用同一个按键：下一题与提交答案；提交答案与参考答案自评；参考答案自评与选择题选项、判断题（文字题与客观题不会同题出现）。自评“会 / 模糊 / 不会”之间，以及自评与下一题可能同时可用，不能共用。录入冲突按键时会从原操作清除并提示。Tab 和 Esc 不能绑定；在文字输入框中输入时不会抢占文字，文字题的提交快捷键需带 Ctrl / Alt / Win。
           </p>
           {recordingAction !== null ? (
             <p className="settings-recording-status" role="status" aria-live="polite">
@@ -340,7 +351,7 @@ export function SettingsDialog({
           </div>
 
           <p className="field-hint settings-help">
-            快捷键只对当前题目的可用操作生效：答案不可用时不会触发。焦点在按钮或选项上时，空格 / 回车和单选组方向键保留控件原本的行为；其他绑定键仍可使用。考试模式没有单题“提交答案”按钮，因此提交快捷键只在练习中生效。
+            快捷键只对当前题目的可用操作生效：答案不可用时不会触发。焦点在按钮或选项上时，空格 / 回车和单选组方向键保留控件原本的行为；其他绑定键仍可使用。考试模式没有单题“提交答案”按钮，因此提交快捷键只在练习中生效；自评快捷键在练习提交后和考试交卷后的复盘页生效，可随时改评。
           </p>
         </section>
 

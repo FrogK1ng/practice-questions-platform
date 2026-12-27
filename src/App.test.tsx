@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import demoPaper from '../docs/examples/demo-paper.json'
 import { cloneDemoBank, cloneDemoV2Bank } from './test/demoFixture'
@@ -85,6 +85,9 @@ function allAnswerShortcuts(): ShortcutBindings {
     optionD: shortcut('d'),
     trueAnswer: shortcut('t'),
     falseAnswer: shortcut('f'),
+    selfKnown: shortcut('j'),
+    selfFuzzy: shortcut('k'),
+    selfUnknown: shortcut('l'),
   }
 }
 
@@ -309,6 +312,21 @@ describe('App practice flow', () => {
     await user.click(screen.getByRole('button', { name: '模糊' }))
     await screen.findByText(/已自评：模糊/)
     expect(resultButton.disabled).toBe(false)
+    expect(
+      (screen.getByRole('button', { name: '会' }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+    await user.click(screen.getByRole('button', { name: '会' }))
+    await screen.findByText(/已自评：会/)
+    expect((await listPracticeSessions())[0]?.answers['demo-ch02-002']).toMatchObject({
+      selfAssessment: 'known',
+    })
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({ inWrongBook: false, wrongCount: 0, lastOutcome: 'known' })
+    await user.click(screen.getByRole('button', { name: '模糊' }))
+    await screen.findByText(/已自评：模糊/)
     await user.click(resultButton)
 
     await screen.findByRole('heading', { level: 1, name: '这一轮练完了。' })
@@ -709,7 +727,7 @@ describe('App paper center and exam flow', () => {
     await screen.findByText(/还没有导入题库/)
     await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
     await screen.findByRole('region', { name: '导入成功，题库已保存' })
-    await user.click(screen.getByRole('button', { name: '组卷' }))
+    await user.click(await screen.findByRole('button', { name: '组卷' }))
     await screen.findByRole('heading', { level: 1, name: '组卷' })
     await screen.findByRole('heading', { level: 2, name: '按条件随机组卷' })
     await screen.findByText(/还没有保存的蓝图/)
@@ -811,6 +829,24 @@ describe('App paper center and exam flow', () => {
     expect(statValue(scorePanel, '参考自评 · 模糊')).toBe('1')
     scoreLine = screen.getByText('最终得分').closest('p')!
     expect(normalizedText(scoreLine)).toContain('2 / 12 分')
+    const assessmentGroup = screen.getByRole('group', { name: '简答题自评' })
+    expect(
+      (within(assessmentGroup).getByRole('button', { name: '会' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+    await user.click(within(assessmentGroup).getByRole('button', { name: '会' }))
+    await screen.findByText(/已自评：会/)
+    expect(statValue(scorePanel, '参考自评 · 会')).toBe('1')
+    expect(statValue(scorePanel, '参考自评 · 模糊')).toBe('0')
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({ inWrongBook: false, wrongCount: 0, lastOutcome: 'known' })
+    await user.click(within(assessmentGroup).getByRole('button', { name: '模糊' }))
+    await screen.findByText(/已自评：模糊/)
+    expect(statValue(scorePanel, '参考自评 · 会')).toBe('0')
+    expect(statValue(scorePanel, '参考自评 · 模糊')).toBe('1')
 
     const storedExam = (await listPaperExams())[0]
     expect(storedExam?.submittedAt).toBeTruthy()
@@ -939,7 +975,7 @@ describe('App experience improvements', () => {
     await waitFor(() =>
       expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(true),
     )
-    expect(within(dialog).getAllByText('未绑定')).toHaveLength(8)
+    expect(within(dialog).getAllByText('未绑定')).toHaveLength(11)
 
     await user.click(
       within(dialog).getByRole('checkbox', { name: /显示淡淡的雪花/ }),
@@ -1145,6 +1181,17 @@ describe('App experience improvements', () => {
         shortcut('Enter', { ctrl: true }),
       )
     })
+    await record('自评“会”', '{Control>}{Enter}{/Control}')
+    await waitFor(() => {
+      expect(loadSettings().shortcuts.selfKnown).toEqual(
+        shortcut('Enter', { ctrl: true }),
+      )
+      expect(loadSettings().shortcuts.submitAnswer).toEqual(
+        shortcut('Enter', { ctrl: true }),
+      )
+      expect(loadSettings().shortcuts.nextQuestion).toBeNull()
+    })
+    expect(within(dialog).getByText(/已改绑到「自评“会”」/)).toBeTruthy()
     await record('选项 A', 'a')
     await waitFor(() =>
       expect(loadSettings().shortcuts.optionA).toEqual(shortcut('a')),
@@ -1187,7 +1234,7 @@ describe('App experience improvements', () => {
 
   it('uses submit, option and true/false shortcuts in practice, including Ctrl+Enter in the textarea', async () => {
     saveSettings({
-      storageVersion: 2,
+      storageVersion: 3,
       shortcuts: allAnswerShortcuts(),
       snowEnabled: false,
     })
@@ -1255,11 +1302,47 @@ describe('App experience improvements', () => {
     await user.keyboard('{Control>}{Enter}{/Control}')
     await screen.findByRole('heading', { level: 3, name: '对照参考答案' })
     expect(textarea.disabled).toBe(true)
+    const selfGroup = screen.getByRole('group', { name: '简答题自评' })
+    await user.keyboard('k')
+    await screen.findByText(/已自评：模糊/)
+    expect(
+      within(selfGroup).getByRole('button', { name: '模糊' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(
+      (within(selfGroup).getByRole('button', { name: '会' }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({ inWrongBook: true, wrongCount: 1, lastOutcome: 'fuzzy' })
+
+    await user.keyboard('j')
+    await screen.findByText(/已自评：会/)
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({ inWrongBook: false, wrongCount: 0, lastOutcome: 'known' })
+    await user.keyboard('l')
+    await screen.findByText(/已自评：不会/)
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({ inWrongBook: true, wrongCount: 1, lastOutcome: 'unknown' })
+    await user.keyboard('j')
+    await screen.findByText(/已自评：会/)
+    expect(
+      (await listLearningRecords()).find(
+        (record) => record.questionId === 'demo-ch02-002',
+      ),
+    ).toMatchObject({ inWrongBook: false, wrongCount: 0, lastOutcome: 'known' })
   })
 
   it('uses option A and true/false shortcuts in exam mode before submitting the paper', async () => {
     saveSettings({
-      storageVersion: 2,
+      storageVersion: 3,
       shortcuts: allAnswerShortcuts(),
       snowEnabled: false,
     })
@@ -1324,6 +1407,36 @@ describe('App experience improvements', () => {
     expect(exam?.answers['demo-ch01-001']?.response).toBe('A')
     expect(exam?.answers['demo-ch02-001']?.response).toEqual(['A', 'B', 'D'])
     expect(exam?.answers['demo-ch01-002']?.response).toBe(false)
+
+    await user.type(
+      screen.getByLabelText('你的答案（交卷前可修改）'),
+      '等价类划分把输入域划分为有效和无效等价类。',
+    )
+    await user.click(screen.getByRole('button', { name: '交卷' }))
+    const submitConfirm = await screen.findByRole('region', { name: '确认交卷' })
+    await user.click(
+      within(submitConfirm).getByRole('button', { name: '确认交卷并查看结果' }),
+    )
+    const scorePanel = await screen.findByRole('region', { name: '考试成绩' })
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+    await screen.findByRole('heading', { level: 2, name: /下列哪些属于黑盒测试技术/ })
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+    await screen.findByRole('heading', { level: 2, name: /语句覆盖率达到/ })
+    await user.click(screen.getByRole('button', { name: /下一题/ }))
+    await screen.findByRole('heading', { level: 2, name: /简述等价类划分/ })
+    await screen.findByRole('heading', { level: 3, name: '对照参考答案' })
+
+    await user.keyboard('j')
+    await screen.findByText(/已自评：会/)
+    expect(statValue(scorePanel, '参考自评 · 会')).toBe('1')
+    await user.keyboard('k')
+    await screen.findByText(/已自评：模糊/)
+    expect(statValue(scorePanel, '参考自评 · 会')).toBe('0')
+    expect(statValue(scorePanel, '参考自评 · 模糊')).toBe('1')
+    expect((await listPaperExams())[0]?.answers['demo-ch02-002']?.selfAssessment).toBe(
+      'fuzzy',
+    )
   })
 
   it('excludes done questions in practice setup by default and restores them when ignored', async () => {
@@ -1393,7 +1506,7 @@ describe('App experience improvements', () => {
     expect(screen.getAllByRole('heading', { level: 3, name: '修复' })).toHaveLength(
       RELEASES.length,
     )
-    expect(screen.getByText(/当前版本是 v0\.1\.7/)).toBeTruthy()
+    expect(screen.getByText(/当前版本是 v0\.1\.8/)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: /返回首页/ }))
     await screen.findByText(/还没有导入题库/)
@@ -1422,6 +1535,23 @@ describe('App experience improvements', () => {
 
     expect(dialog.querySelector('.import-guide-code')?.textContent).toContain(
       '"schemaVersion": 2',
+    )
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: '复制格式要求（给 AI）' }),
+    )
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const prompt = writeText.mock.calls[0]?.[0] as string
+    expect(prompt).toContain('只输出 JSON 对象本身')
+    expect(prompt).toContain('schemaVersion 为整数 2')
+    expect(prompt).toContain('fill_blank')
+    expect(prompt).toContain('"id": "demo-ch02-003"')
+    expect(within(dialog).getByRole('status').textContent).toContain(
+      '已复制格式要求与示例',
     )
     await waitFor(() =>
       expect(document.querySelector('.site-header')?.hasAttribute('inert')).toBe(true),
@@ -1471,5 +1601,130 @@ describe('App experience improvements', () => {
       kind: 'short_answer',
       selfAssessment: 'known',
     })
+  })
+
+  it('can shuffle choice options for a new practice round and restores the same order after reload', async () => {
+    saveSettings({
+      storageVersion: 3,
+      shortcuts: allAnswerShortcuts(),
+      snowEnabled: false,
+    })
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    const savedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(savedCard.closest('li')!).getByRole('button', { name: '开始练习' }),
+    )
+    await screen.findByRole('heading', { level: 1, name: '选择练习范围' })
+    const shuffleToggle = screen.getByRole('checkbox', {
+      name: '打乱选择题选项',
+    }) as HTMLInputElement
+    expect(shuffleToggle.checked).toBe(false)
+    await user.click(shuffleToggle)
+    expect(shuffleToggle.checked).toBe(true)
+    await user.click(screen.getByRole('button', { name: /开始顺序练习（4 道）/ }))
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+
+    const sessions = await listPracticeSessions()
+    const optionOrder = sessions[0]?.optionOrders?.['demo-ch01-001']
+    expect(optionOrder).toBeDefined()
+    expect(optionOrder).not.toEqual(['A', 'B', 'C', 'D'])
+    expect([...(optionOrder ?? [])].sort()).toEqual(['A', 'B', 'C', 'D'])
+    const displayedOptionIds = () =>
+      [...document.querySelectorAll('.answer-option input')].map(
+        (element) => (element as HTMLInputElement).value,
+      )
+    const optionMarks = () =>
+      [...document.querySelectorAll('.answer-option__key')].map((element) =>
+        element.textContent?.trim(),
+      )
+    expect(displayedOptionIds()).toEqual(optionOrder)
+    expect(optionMarks()).toEqual(['A', 'B', 'C', 'D'])
+
+    const wrongDisplayIndex = (optionOrder ?? []).findIndex((id) => id !== 'A')
+    expect(wrongDisplayIndex).toBeGreaterThanOrEqual(0)
+    await user.keyboard(['a', 'b', 'c', 'd'][wrongDisplayIndex]!)
+    expect(
+      (screen.getByRole('radio', { checked: true }) as HTMLInputElement).value,
+    ).toBe(optionOrder?.[wrongDisplayIndex])
+    await user.click(screen.getByRole('button', { name: '提交答案' }))
+    const correctMark = String.fromCharCode(65 + (optionOrder ?? []).indexOf('A'))
+    await screen.findByText(new RegExp(`回答错误。正确答案：${correctMark}`))
+    expect(
+      screen.getByText(`${correctMark}. 是否按照需求正确地构建了产品`),
+    ).toBeTruthy()
+    expect((await listPracticeSessions())[0]?.answers['demo-ch01-001']).toMatchObject({
+      kind: 'objective',
+      outcome: 'incorrect',
+    })
+
+    view.unmount()
+    render(<App />)
+    await screen.findByRole('region', { name: '本地题库' })
+    const reloadedCard = await findSavedCard('软件测试基础（格式示例）')
+    await user.click(
+      within(reloadedCard.closest('li')!).getByRole('button', { name: '继续练习' }),
+    )
+    await screen.findByRole('heading', { level: 2, name: /验证（Verification）/ })
+    expect(displayedOptionIds()).toEqual(optionOrder)
+    expect(optionMarks()).toEqual(['A', 'B', 'C', 'D'])
+    expect((await listPracticeSessions())[0]?.optionOrders?.['demo-ch01-001']).toEqual(
+      optionOrder,
+    )
+  })
+
+  it('can shuffle choice options when creating a paper and keeps the order across reload', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await screen.findByText(/还没有导入题库/)
+    await importFile(user, jsonFile('demo-bank.json', cloneDemoBank()))
+    await screen.findByRole('region', { name: '导入成功，题库已保存' })
+    await user.click(screen.getByRole('button', { name: '组卷' }))
+    await screen.findByRole('heading', { level: 2, name: '按条件随机组卷' })
+    await user.click(
+      screen.getByRole('checkbox', { name: '打乱选择题选项' }),
+    )
+    await user.click(screen.getByRole('button', { name: '生成随机试卷' }))
+    await screen.findByRole('heading', { level: 1, name: '随机小测' })
+
+    const exam = (await listPaperExams())[0]
+    expect(exam?.blueprint.shuffleOptions).toBe(true)
+    const optionOrder = exam?.optionOrders?.['demo-ch01-001']
+    expect(optionOrder).toBeDefined()
+    expect(optionOrder).not.toEqual(['A', 'B', 'C', 'D'])
+    const displayedOptionIds = () =>
+      [...document.querySelectorAll('.answer-option input')].map(
+        (element) => (element as HTMLInputElement).value,
+      )
+    const optionMarks = () =>
+      [...document.querySelectorAll('.answer-option__key')].map((element) =>
+        element.textContent?.trim(),
+      )
+    expect(displayedOptionIds()).toEqual(optionOrder)
+    expect(optionMarks()).toEqual(['A', 'B', 'C', 'D'])
+
+    await user.click(screen.getByRole('button', { name: /保存并退出考试/ }))
+    await screen.findByRole('heading', { level: 1, name: '组卷' })
+    const blueprintList = await screen.findByRole('list', {
+      name: '已保存的蓝图列表',
+    })
+    expect(normalizedText(blueprintList)).toContain('选择题选项乱序')
+    expect((await listPaperBlueprints())[0]?.blueprint.shuffleOptions).toBe(true)
+
+    view.unmount()
+    render(<App />)
+    await screen.findByRole('region', { name: '本地题库' })
+    await user.click(await screen.findByRole('button', { name: '组卷' }))
+    const currentExams = await screen.findByRole('list', { name: '当前试卷列表' })
+    await user.click(within(currentExams).getByRole('button', { name: '继续考试' }))
+    await screen.findByRole('heading', { level: 1, name: '随机小测' })
+    expect(displayedOptionIds()).toEqual(optionOrder)
+    expect(optionMarks()).toEqual(['A', 'B', 'C', 'D'])
+    expect((await listPaperExams())[0]?.optionOrders?.['demo-ch01-001']).toEqual(
+      optionOrder,
+    )
   })
 })
